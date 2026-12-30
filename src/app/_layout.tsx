@@ -84,6 +84,13 @@ function ThemedStack() {
               presentation: 'modal',
             }}
           />
+          <Stack.Screen
+            name="lapse-recovery"
+            options={{
+              ...modalHeaderOptions,
+              title: 'Moving Forward',
+            }}
+          />
         </Stack.Protected>
 
         <Stack.Protected guard={!hasCompletedOnboarding}>

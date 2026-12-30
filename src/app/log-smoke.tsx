@@ -17,6 +17,7 @@ import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { recordLapseTransaction } from '@/db/lapseRepository';
 import { LogValidationError } from '@/db/logsRepository';
 import { awardRewardIfNew } from '@/db/rewardsRepository';
 import { COMMON_TRIGGERS, type LogValidationErrors, validateSmokeLogInput } from '@/domain/logs';
@@ -25,6 +26,7 @@ import { REWARD_POINTS } from '@/domain/rewards';
 import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
+import { useTimers } from '@/providers/TimersProvider';
 import { MIN_TOUCH_TARGET, iconSize, radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -35,7 +37,9 @@ export default function LogSmokeScreen() {
   const { db } = useDatabase();
   const { profile } = useProfile();
   const { showFeedback } = useFeedback();
-  const { smokeLogs, todayCigarettes, addSmokeLog, editSmokeLog, removeSmokeLog } = useLogs();
+  const { smokeLogs, todayCigarettes, addSmokeLog, editSmokeLog, removeSmokeLog, refreshLogs } =
+    useLogs();
+  const { refreshTimers } = useTimers();
 
   const editId = id ? Number.parseInt(id, 10) : null;
   const existing = useMemo(
@@ -71,6 +75,33 @@ export default function LogSmokeScreen() {
       if (existing) {
         await editSmokeLog(existing.id, input);
         showFeedback({ title: 'Entry updated', tone: 'info' });
+        router.back();
+      } else if (isSmokeFreePlan && profile) {
+        // Determine start of current smoke-free streak before this lapse.
+        let streakStartIso = profile.quitDate;
+        const quitMs = Date.parse(profile.quitDate);
+        let latestMs = Number.isNaN(quitMs) ? 0 : quitMs;
+        for (const item of smokeLogs) {
+          if (item.isLapse) {
+            const ms = Date.parse(item.loggedAt);
+            if (!Number.isNaN(ms) && ms > latestMs) {
+              latestMs = ms;
+              streakStartIso = item.loggedAt;
+            }
+          }
+        }
+        const lapseResult = await recordLapseTransaction(db, input, streakStartIso);
+        await awardRewardIfNew(db, {
+          eventKey: `honest_daily_log:${lapseResult.smokeLog.dateKey}`,
+          eventType: 'honest_daily_log',
+          title: 'Recorded progress honestly',
+          points: REWARD_POINTS.honestDailyLog,
+        }).catch(() => {});
+        await Promise.all([refreshLogs(), refreshTimers()]);
+        router.replace({
+          pathname: '/lapse-recovery',
+          params: { archivedMinutes: String(lapseResult.archivedStreakMinutes) },
+        });
       } else {
         const saved = await addSmokeLog(input);
         await awardRewardIfNew(db, {
@@ -87,8 +118,8 @@ export default function LogSmokeScreen() {
             !isSmokeFreePlan
           )
         );
+        router.back();
       }
-      router.back();
     } catch (error) {
       if (error instanceof LogValidationError) {
         setErrors(error.errors);
