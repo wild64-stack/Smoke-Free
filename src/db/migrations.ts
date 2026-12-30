@@ -174,6 +174,29 @@ export const MIGRATIONS: readonly Migration[] = [
       );`,
     ],
   },
+  {
+    version: 10,
+    description: 'Create reward_ledger and challenge_completions tables for deduplicated gamification',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS reward_ledger (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_key TEXT UNIQUE NOT NULL,
+        event_type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        points INTEGER NOT NULL CHECK (points > 0),
+        awarded_at TEXT NOT NULL
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_reward_ledger_awarded_at
+        ON reward_ledger (awarded_at DESC, id DESC);`,
+      `CREATE TABLE IF NOT EXISTS challenge_completions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        period_key TEXT NOT NULL,
+        challenge_id TEXT NOT NULL,
+        completed_at TEXT NOT NULL,
+        UNIQUE(period_key, challenge_id)
+      );`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

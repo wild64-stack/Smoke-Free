@@ -1,8 +1,11 @@
 import type { UserProfile } from '@/domain/profile';
 import {
   buildDailyChallenges,
+  buildWeeklyChallenges,
   computeLevelProgress,
   evaluateBadges,
+  getISOWeekKey,
+  pointsForSmokeFreeChallenge,
 } from '@/domain/rewards';
 import { computeDashboardStats } from '@/domain/stats';
 
@@ -71,5 +74,18 @@ describe('rewards domain', () => {
     expect(challenges.find((c) => c.id === 'daily_plan')?.completed).toBe(true);
     expect(challenges.find((c) => c.id === 'daily_why')?.completed).toBe(true);
     expect(challenges.find((c) => c.id === 'daily_calm')?.completed).toBe(false);
+  });
+
+  it('computes ISO week keys, scaled challenge points, and weekly challenges', () => {
+    expect(getISOWeekKey(new Date(2026, 11, 30))).toBe('2026-W53');
+    expect(pointsForSmokeFreeChallenge(30)).toBe(25);
+    expect(pointsForSmokeFreeChallenge(360)).toBe(50);
+    expect(pointsForSmokeFreeChallenge(1440)).toBe(100);
+
+    const stats = computeDashboardStats(PROFILE, [], [], NOW);
+    const weekly = buildWeeklyChallenges(stats, [], 1, NOW);
+    expect(weekly.find((w) => w.id === 'weekly_goal_days')?.completed).toBe(true);
+    expect(weekly.find((w) => w.id === 'weekly_challenge')?.completed).toBe(true);
+    expect(weekly.find((w) => w.id === 'weekly_cravings')?.completed).toBe(false);
   });
 });

@@ -187,7 +187,8 @@ export function computeDashboardStats(
   smokeLogs: readonly SmokeLog[],
   cravingLogs: readonly CravingLog[],
   now: Date = new Date(),
-  streakHistory: readonly StreakHistoryRecord[] = []
+  streakHistory: readonly StreakHistoryRecord[] = [],
+  ledgerPoints = 0
 ): DashboardStats {
   const dashboardMode = resolveDashboardMode(profile.quitMode);
   const mode: 'reduce' | 'smoke_free' = dashboardMode === 'reduce' ? 'reduce' : 'smoke_free';
@@ -259,7 +260,11 @@ export function computeDashboardStats(
     mode === 'smoke_free'
       ? Math.max(0, Math.floor((now.getTime() - safeQuitMs) / 86_400_000))
       : goalDaysThisWeek;
-  const points = cigarettesAvoided * 2 + resistedCravings * 15 + smokeFreeFullDays * 20;
+  const points =
+    cigarettesAvoided * 2 +
+    resistedCravings * 15 +
+    smokeFreeFullDays * 20 +
+    Math.max(0, Math.floor(ledgerPoints));
   const level = resolveLevel(points);
 
   const countdownToNextMilestoneMinutes = milestoneState.nextMilestone

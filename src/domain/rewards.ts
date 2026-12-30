@@ -47,6 +47,51 @@ export interface DailyChallenge {
   completed: boolean;
 }
 
+export interface WeeklyChallenge {
+  id: string;
+  title: string;
+  subtitle: string;
+  current: number;
+  target: number;
+  completed: boolean;
+}
+
+export interface RewardLedgerEntry {
+  id: number;
+  eventKey: string;
+  eventType: string;
+  title: string;
+  points: number;
+  awardedAt: string;
+}
+
+export const REWARD_POINTS = {
+  cravingResisted: 20,
+  breathingCompleted: 10,
+  dailyChallenge: 20,
+  weeklyChallenge: 60,
+  milestoneReached: 40,
+  dailyCheckin: 15,
+  honestDailyLog: 5,
+  lapseRecovery: 20,
+} as const;
+
+export function pointsForSmokeFreeChallenge(durationMinutes: number): number {
+  if (durationMinutes >= 24 * 60) return 100;
+  if (durationMinutes >= 6 * 60) return 50;
+  return 25;
+}
+
+/** Computes an ISO-8601 week key (e.g. "2026-W53") for weekly challenge deduplication. */
+export function getISOWeekKey(date: Date): string {
+  const utc = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((utc.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
 export const BADGE_DEFINITIONS: readonly BadgeDefinition[] = [
   {
     id: 'first_step',
@@ -221,9 +266,52 @@ export function buildDailyChallenges(
       title: 'Anchor your personal reason',
       subtitle:
         reasonsCount > 0
-          ? `${reasonsCount} personal reason${reasonsCount === 1 ? '' : 's'} saved in Support`
-          : 'Add one reason to quit in the Support tab',
+          ? `${reasonsCount} personal reason${reasonsCount === 1 ? '' : 's'} saved in Craving SOS`
+          : 'Add one reason to quit in the Craving SOS tab',
       completed: reasonsCount > 0,
+    },
+  ];
+}
+
+export function buildWeeklyChallenges(
+  stats: DashboardStats,
+  cravingLogs: readonly CravingLog[],
+  completedSmokeFreeChallenges: number,
+  now: Date = new Date()
+): WeeklyChallenge[] {
+  const weekKey = getISOWeekKey(now);
+  const goalDays = stats.weeklySeries.filter((d) => d.metGoal).length;
+  const resistedThisWeek = cravingLogs.filter(
+    (c) => c.resisted && getISOWeekKey(new Date(c.loggedAt)) === weekKey
+  ).length;
+
+  return [
+    {
+      id: 'weekly_goal_days',
+      title: stats.mode === 'reduce' ? 'Meet your allowance 5 days' : 'Stay smoke-free 5 days',
+      subtitle: `${Math.min(goalDays, 5)} of 5 days on track in the last 7 days`,
+      current: Math.min(goalDays, 5),
+      target: 5,
+      completed: goalDays >= 5,
+    },
+    {
+      id: 'weekly_cravings',
+      title: 'Ride out 3 cravings this week',
+      subtitle: `${Math.min(resistedThisWeek, 3)} of 3 cravings resisted`,
+      current: Math.min(resistedThisWeek, 3),
+      target: 3,
+      completed: resistedThisWeek >= 3,
+    },
+    {
+      id: 'weekly_challenge',
+      title: 'Finish a smoke-free challenge',
+      subtitle:
+        completedSmokeFreeChallenges > 0
+          ? `${completedSmokeFreeChallenges} challenge${completedSmokeFreeChallenges === 1 ? '' : 's'} completed`
+          : 'Start any timed challenge from Home or Activities',
+      current: Math.min(completedSmokeFreeChallenges, 1),
+      target: 1,
+      completed: completedSmokeFreeChallenges >= 1,
     },
   ];
 }

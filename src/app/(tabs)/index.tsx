@@ -11,10 +11,13 @@ import { HeroCard } from '@/components/HeroCard';
 import { Screen } from '@/components/Screen';
 import { StatCard } from '@/components/StatCard';
 import { WeeklyBarChart } from '@/components/WeeklyBarChart';
+import { useDatabase } from '@/db/DatabaseProvider';
+import { awardRewardIfNew } from '@/db/rewardsRepository';
 import { computeChallengeProgress } from '@/domain/challenges';
 import { formatMoney } from '@/domain/locale';
 import { formatDisplayDate } from '@/domain/profile';
 import { computeReductionPlan } from '@/domain/reductionPlan';
+import { pointsForSmokeFreeChallenge } from '@/domain/rewards';
 import {
   computeDashboardStats,
   formatMilestoneCountdown,
@@ -38,6 +41,7 @@ function getTimeGreeting(date: Date): string {
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { db } = useDatabase();
   const { settings } = useSettings();
   const { profile } = useProfile();
   const { smokeLogs, cravingLogs } = useLogs();
@@ -71,8 +75,15 @@ export default function HomeScreen() {
   async function handleCompleteChallenge() {
     const done = await completeActiveChallenge();
     if (done) {
+      const pts = pointsForSmokeFreeChallenge(done.durationMinutes);
+      await awardRewardIfNew(db, {
+        eventKey: `smoke_free_challenge:${done.id}`,
+        eventType: 'smoke_free_challenge',
+        title: `Completed ${done.title}`,
+        points: pts,
+      }).catch(() => {});
       showFeedback({
-        title: 'Challenge completed!',
+        title: `Challenge completed · +${pts} pts`,
         message: `${done.title} finished. Ready for your next goal?`,
         tone: 'success',
       });

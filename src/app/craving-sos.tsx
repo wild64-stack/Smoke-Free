@@ -27,6 +27,8 @@ import {
   startActiveCravingSession,
 } from '@/db/cravingSessionRepository';
 import { listQuitReasons } from '@/db/reasonsRepository';
+import { awardRewardIfNew } from '@/db/rewardsRepository';
+import { REWARD_POINTS } from '@/domain/rewards';
 import {
   type ActiveCravingSession,
   COPING_ACTIVITIES,
@@ -221,7 +223,7 @@ export default function CravingSosScreen() {
         ? computeSessionElapsedSeconds(activeSession, new Date())
         : 0;
 
-      await addCravingLog({
+      const savedLog = await addCravingLog({
         intensity,
         resisted,
         trigger,
@@ -232,6 +234,28 @@ export default function CravingSosScreen() {
       });
       await clearActiveCravingSession(db);
       setActiveSession(null);
+
+      let earnedPoints = 0;
+      if (resisted) {
+        const res1 = await awardRewardIfNew(db, {
+          eventKey: `craving_resisted:${savedLog.id}`,
+          eventType: 'craving_resisted',
+          title: 'Resisted a craving',
+          points: REWARD_POINTS.cravingResisted,
+        });
+        if (res1.awarded) earnedPoints += REWARD_POINTS.cravingResisted;
+
+        if (copingStrategy === 'Guided breathing') {
+          const res2 = await awardRewardIfNew(db, {
+            eventKey: `breathing_completed:${savedLog.id}`,
+            eventType: 'breathing_completed',
+            title: 'Completed guided breathing',
+            points: REWARD_POINTS.breathingCompleted,
+          });
+          if (res2.awarded) earnedPoints += REWARD_POINTS.breathingCompleted;
+        }
+      }
+
       setSavedSummary({
         resisted,
         elapsedSeconds: finalElapsed,
@@ -242,7 +266,7 @@ export default function CravingSosScreen() {
       showFeedback(
         resisted
           ? {
-              title: 'Craving resisted!',
+              title: earnedPoints > 0 ? `Craving resisted · +${earnedPoints} pts` : 'Craving resisted!',
               message: 'Experience saved to your craving journal.',
               tone: 'success',
             }

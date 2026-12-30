@@ -16,9 +16,12 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
+import { useDatabase } from '@/db/DatabaseProvider';
 import { LogValidationError } from '@/db/logsRepository';
+import { awardRewardIfNew } from '@/db/rewardsRepository';
 import { COMMON_TRIGGERS, type LogValidationErrors, validateSmokeLogInput } from '@/domain/logs';
 import { buildSmokeLogFeedback } from '@/domain/reductionPlan';
+import { REWARD_POINTS } from '@/domain/rewards';
 import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
@@ -29,6 +32,7 @@ export default function LogSmokeScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { colors } = useTheme();
+  const { db } = useDatabase();
   const { profile } = useProfile();
   const { showFeedback } = useFeedback();
   const { smokeLogs, todayCigarettes, addSmokeLog, editSmokeLog, removeSmokeLog } = useLogs();
@@ -68,7 +72,13 @@ export default function LogSmokeScreen() {
         await editSmokeLog(existing.id, input);
         showFeedback({ title: 'Entry updated', tone: 'info' });
       } else {
-        await addSmokeLog(input);
+        const saved = await addSmokeLog(input);
+        await awardRewardIfNew(db, {
+          eventKey: `honest_daily_log:${saved.dateKey}`,
+          eventType: 'honest_daily_log',
+          title: 'Recorded progress honestly',
+          points: REWARD_POINTS.honestDailyLog,
+        }).catch(() => {});
         showFeedback(
           buildSmokeLogFeedback(
             count,

@@ -4,6 +4,7 @@ import { getSchemaVersion } from './migrations';
 import { loadProfile } from './profileRepository';
 import { listQuitReasons } from './reasonsRepository';
 import { listReductionTargetHistory } from './reductionRepository';
+import { listChallengeCompletions, listRewardLedger } from './rewardsRepository';
 import { listSavingsGoals } from './savingsRepository';
 import { loadSettings } from './settingsRepository';
 import {
@@ -30,6 +31,8 @@ export interface SmokeFreeExportPayload {
   streakHistory: Awaited<ReturnType<typeof listStreakHistory>>;
   milestoneRecords: Awaited<ReturnType<typeof listMilestoneRecords>>;
   reductionTargetHistory: Awaited<ReturnType<typeof listReductionTargetHistory>>;
+  rewardLedger: Awaited<ReturnType<typeof listRewardLedger>>;
+  challengeCompletions: Awaited<ReturnType<typeof listChallengeCompletions>>;
 }
 
 export async function exportAllUserData(
@@ -50,6 +53,8 @@ export async function exportAllUserData(
     streakHistory,
     milestoneRecords,
     reductionTargetHistory,
+    rewardLedger,
+    challengeCompletions,
   ] = await Promise.all([
     getSchemaVersion(db),
     loadSettings(db),
@@ -64,6 +69,8 @@ export async function exportAllUserData(
     listStreakHistory(db),
     listMilestoneRecords(db),
     listReductionTargetHistory(db),
+    listRewardLedger(db, 500),
+    listChallengeCompletions(db, 500),
   ]);
 
   return {
@@ -82,6 +89,8 @@ export async function exportAllUserData(
     streakHistory,
     milestoneRecords,
     reductionTargetHistory,
+    rewardLedger,
+    challengeCompletions,
   };
 }
 
@@ -95,6 +104,8 @@ export async function resetAllUserData(db: Database): Promise<void> {
     await db.execAsync('DELETE FROM craving_logs;');
     await db.execAsync('DELETE FROM savings_goals;');
     await db.execAsync('DELETE FROM quit_reasons;');
+    await db.execAsync('DELETE FROM reward_ledger;');
+    await db.execAsync('DELETE FROM challenge_completions;');
     await db.execAsync('DELETE FROM active_craving_session;');
     await db.execAsync('DELETE FROM reduction_target_history;');
     await db.execAsync('DELETE FROM smoke_free_challenges;');
