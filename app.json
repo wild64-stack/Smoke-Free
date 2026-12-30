@@ -7,6 +7,11 @@
     "icon": "./assets/icon.png",
     "scheme": "smokefree",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#173D30"
+    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.smokefree.app"
@@ -14,10 +19,8 @@
     "android": {
       "package": "com.smokefree.app",
       "adaptiveIcon": {
-        "backgroundColor": "#E1F0E8",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundColor": "#173D30",
+        "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false
     },
@@ -27,7 +30,8 @@
     "plugins": [
       "expo-router",
       "expo-sqlite",
-      "expo-font"
+      "expo-font",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true
