@@ -76,6 +76,14 @@ function ThemedStack() {
               presentation: 'modal',
             }}
           />
+          <Stack.Screen
+            name="daily-checkin"
+            options={{
+              ...modalHeaderOptions,
+              title: 'Daily Check-In',
+              presentation: 'modal',
+            }}
+          />
         </Stack.Protected>
 
         <Stack.Protected guard={!hasCompletedOnboarding}>

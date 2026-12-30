@@ -197,6 +197,24 @@ export const MIGRATIONS: readonly Migration[] = [
       );`,
     ],
   },
+  {
+    version: 11,
+    description: 'Create daily_checkins table for 3-question accountability journal',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS daily_checkins (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date_key TEXT UNIQUE NOT NULL,
+        feeling TEXT NOT NULL,
+        craving_management TEXT NOT NULL,
+        today_goal TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_daily_checkins_date_key
+        ON daily_checkins (date_key DESC);`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

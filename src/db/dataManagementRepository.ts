@@ -1,4 +1,5 @@
 import { listUnlockedAchievements } from './achievementsRepository';
+import { listDailyCheckins } from './checkinsRepository';
 import { listCravingLogs, listSmokeLogs } from './logsRepository';
 import { getSchemaVersion } from './migrations';
 import { loadProfile } from './profileRepository';
@@ -33,6 +34,7 @@ export interface SmokeFreeExportPayload {
   reductionTargetHistory: Awaited<ReturnType<typeof listReductionTargetHistory>>;
   rewardLedger: Awaited<ReturnType<typeof listRewardLedger>>;
   challengeCompletions: Awaited<ReturnType<typeof listChallengeCompletions>>;
+  dailyCheckins: Awaited<ReturnType<typeof listDailyCheckins>>;
 }
 
 export async function exportAllUserData(
@@ -55,6 +57,7 @@ export async function exportAllUserData(
     reductionTargetHistory,
     rewardLedger,
     challengeCompletions,
+    dailyCheckins,
   ] = await Promise.all([
     getSchemaVersion(db),
     loadSettings(db),
@@ -71,6 +74,7 @@ export async function exportAllUserData(
     listReductionTargetHistory(db),
     listRewardLedger(db, 500),
     listChallengeCompletions(db, 500),
+    listDailyCheckins(db, 500),
   ]);
 
   return {
@@ -91,6 +95,7 @@ export async function exportAllUserData(
     reductionTargetHistory,
     rewardLedger,
     challengeCompletions,
+    dailyCheckins,
   };
 }
 
@@ -104,6 +109,7 @@ export async function resetAllUserData(db: Database): Promise<void> {
     await db.execAsync('DELETE FROM craving_logs;');
     await db.execAsync('DELETE FROM savings_goals;');
     await db.execAsync('DELETE FROM quit_reasons;');
+    await db.execAsync('DELETE FROM daily_checkins;');
     await db.execAsync('DELETE FROM reward_ledger;');
     await db.execAsync('DELETE FROM challenge_completions;');
     await db.execAsync('DELETE FROM active_craving_session;');

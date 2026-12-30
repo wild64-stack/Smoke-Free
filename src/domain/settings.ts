@@ -23,6 +23,9 @@ export interface AppSettings {
   country: CountryCode;
   remindersEnabled: BooleanString;
   reminderTime: string;
+  quietHoursStart: string;
+  quietHoursEnd: string;
+  milestoneAlertsEnabled: BooleanString;
 }
 
 export type SettingKey = keyof AppSettings;
@@ -33,6 +36,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   country: 'NG',
   remindersEnabled: 'false',
   reminderTime: '09:00',
+  quietHoursStart: '22:00',
+  quietHoursEnd: '07:00',
+  milestoneAlertsEnabled: 'true',
 };
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -53,6 +59,10 @@ const validators: { [K in SettingKey]: (value: unknown) => value is AppSettings[
   remindersEnabled: (v): v is BooleanString =>
     typeof v === 'string' && (BOOLEAN_STRINGS as readonly string[]).includes(v),
   reminderTime: (v): v is string => typeof v === 'string' && TIME_PATTERN.test(v),
+  quietHoursStart: (v): v is string => typeof v === 'string' && TIME_PATTERN.test(v),
+  quietHoursEnd: (v): v is string => typeof v === 'string' && TIME_PATTERN.test(v),
+  milestoneAlertsEnabled: (v): v is BooleanString =>
+    typeof v === 'string' && (BOOLEAN_STRINGS as readonly string[]).includes(v),
 };
 
 export function isSettingKey(key: string): key is SettingKey {

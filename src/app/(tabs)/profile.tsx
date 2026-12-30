@@ -14,6 +14,7 @@ import { useDatabase } from '@/db/DatabaseProvider';
 import { exportAllUserData, resetAllUserData } from '@/db/dataManagementRepository';
 import { formatMoney, getCountryName, getCurrencyLabel } from '@/domain/locale';
 import { QUIT_MODE_LABELS, formatDisplayDate } from '@/domain/profile';
+import { QUIET_HOURS_PRESETS } from '@/domain/reminders';
 import { REMINDER_TIME_PRESETS, type ThemePreference } from '@/domain/settings';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
@@ -60,6 +61,7 @@ export default function ProfileScreen() {
   const [resetting, setResetting] = useState(false);
 
   const remindersEnabled = settings.remindersEnabled === 'true';
+  const milestoneAlertsEnabled = settings.milestoneAlertsEnabled === 'true';
 
   async function changeTheme(value: ThemePreference) {
     setSavingTheme(true);
@@ -76,13 +78,18 @@ export default function ProfileScreen() {
   async function toggleReminders(nextEnabled: boolean) {
     setUpdatingReminder(true);
     try {
-      const result = await syncDailyReminder(nextEnabled, settings.reminderTime);
+      const result = await syncDailyReminder(nextEnabled, settings.reminderTime, {
+        quietHoursStart: settings.quietHoursStart,
+        quietHoursEnd: settings.quietHoursEnd,
+      });
       if (nextEnabled && !result.scheduled) {
         Alert.alert(
-          'Notifications disabled',
-          result.reason === 'permission_denied'
-            ? 'Please enable notifications for SmokeFree in your device settings to receive daily check-in reminders.'
-            : 'Daily reminders are not supported on this platform.'
+          result.reason === 'quiet_hours' ? 'Inside quiet hours' : 'Notifications disabled',
+          result.reason === 'quiet_hours'
+            ? `Your chosen time (${settings.reminderTime}) is inside quiet hours (${settings.quietHoursStart}–${settings.quietHoursEnd}). Choose a daytime reminder time.`
+            : result.reason === 'permission_denied'
+              ? 'Please enable notifications for SmokeFree in your device settings to receive daily check-in reminders.'
+              : 'Daily reminders are not supported on this platform.'
         );
         await updateSetting('remindersEnabled', 'false');
         return;
@@ -101,11 +108,38 @@ export default function ProfileScreen() {
     try {
       await updateSetting('reminderTime', time);
       if (remindersEnabled) {
-        await syncDailyReminder(true, time);
+        const res = await syncDailyReminder(true, time, {
+          quietHoursStart: settings.quietHoursStart,
+          quietHoursEnd: settings.quietHoursEnd,
+        });
+        if (!res.scheduled && res.reason === 'quiet_hours') {
+          Alert.alert(
+            'Inside quiet hours',
+            `${time} falls within your quiet hours (${settings.quietHoursStart}–${settings.quietHoursEnd}).`
+          );
+        }
       }
     } catch (error) {
       console.error('[SmokeFree] Failed to update reminder time', error);
       Alert.alert('Could not update time', 'Please try again.');
+    } finally {
+      setUpdatingReminder(false);
+    }
+  }
+
+  async function selectQuietHours(start: string, end: string) {
+    setUpdatingReminder(true);
+    try {
+      await updateSetting('quietHoursStart', start);
+      await updateSetting('quietHoursEnd', end);
+      if (remindersEnabled) {
+        await syncDailyReminder(true, settings.reminderTime, {
+          quietHoursStart: start,
+          quietHoursEnd: end,
+        });
+      }
+    } catch (error) {
+      console.error('[SmokeFree] Failed to update quiet hours', error);
     } finally {
       setUpdatingReminder(false);
     }
@@ -226,6 +260,39 @@ export default function ProfileScreen() {
             />
           ))}
         </View>
+
+        <AppText variant="label" style={styles.subLabel}>
+          Quiet hours (no notifications sent)
+        </AppText>
+        <View style={styles.chipRow}>
+          {QUIET_HOURS_PRESETS.map((preset) => (
+            <Chip
+              key={preset.label}
+              label={preset.label}
+              selected={
+                settings.quietHoursStart === preset.start && settings.quietHoursEnd === preset.end
+              }
+              onPress={() => selectQuietHours(preset.start, preset.end)}
+            />
+          ))}
+        </View>
+
+        <View style={[styles.switchRow, styles.rowTopBorder, { borderTopColor: colors.border }]}>
+          <View style={styles.flex}>
+            <AppText variant="label">Milestone reminders</AppText>
+            <AppText variant="caption" color="textMuted">
+              Include approaching milestone notes in your daily check-in reminder.
+            </AppText>
+          </View>
+          <Switch
+            accessibilityLabel="Enable milestone reminders"
+            value={milestoneAlertsEnabled}
+            onValueChange={(v) => updateSetting('milestoneAlertsEnabled', v ? 'true' : 'false')}
+            disabled={updatingReminder}
+            trackColor={{ false: colors.border, true: colors.primary }}
+            thumbColor={colors.surface}
+          />
+        </View>
       </Card>
 
       {/* Appearance */}
@@ -324,5 +391,12 @@ const styles = StyleSheet.create({
   buttonStack: {
     gap: spacing.sm,
     paddingTop: spacing.sm,
+  },
+  subLabel: {
+    paddingTop: spacing.xs,
+  },
+  rowTopBorder: {
+    paddingTop: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

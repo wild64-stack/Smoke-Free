@@ -11,6 +11,7 @@ import {
 } from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { isWithinQuietHours } from '@/domain/reminders';
 import { parseReminderTime } from '@/domain/settings';
 
 const CHANNEL_ID = 'daily-reminders';
@@ -26,7 +27,10 @@ setNotificationHandler({
 
 export type ReminderSyncResult =
   | { scheduled: true }
-  | { scheduled: false; reason: 'disabled' | 'permission_denied' | 'invalid_time' | 'unsupported' };
+  | {
+      scheduled: false;
+      reason: 'disabled' | 'permission_denied' | 'invalid_time' | 'quiet_hours' | 'unsupported';
+    };
 
 async function ensureChannel(): Promise<void> {
   if (Platform.OS !== 'android') return;
@@ -48,7 +52,12 @@ export async function cancelAllReminders(): Promise<void> {
  */
 export async function syncDailyReminder(
   enabled: boolean,
-  reminderTime: string
+  reminderTime: string,
+  options?: {
+    quietHoursStart?: string;
+    quietHoursEnd?: string;
+    body?: string;
+  }
 ): Promise<ReminderSyncResult> {
   if (Platform.OS === 'web') {
     return { scheduled: false, reason: 'unsupported' };
@@ -62,6 +71,14 @@ export async function syncDailyReminder(
   const parsed = parseReminderTime(reminderTime);
   if (!parsed) {
     return { scheduled: false, reason: 'invalid_time' };
+  }
+
+  if (
+    options?.quietHoursStart &&
+    options?.quietHoursEnd &&
+    isWithinQuietHours(parsed.hour, parsed.minute, options.quietHoursStart, options.quietHoursEnd)
+  ) {
+    return { scheduled: false, reason: 'quiet_hours' };
   }
 
   const existing = await getPermissionsAsync();
@@ -94,7 +111,9 @@ export async function syncDailyReminder(
   await scheduleNotificationAsync({
     content: {
       title: 'SmokeFree daily check-in',
-      body: 'Take a calm moment to check your progress or log today’s update.',
+      body:
+        options?.body ??
+        'Take a calm moment to check your progress or log today’s update.',
     },
     trigger,
   });

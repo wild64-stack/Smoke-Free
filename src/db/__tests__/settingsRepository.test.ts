@@ -23,6 +23,9 @@ describe('settingsRepository', () => {
       country: 'NG',
       remindersEnabled: 'false',
       reminderTime: '09:00',
+      quietHoursStart: '22:00',
+      quietHoursEnd: '07:00',
+      milestoneAlertsEnabled: 'true',
     });
   });
 

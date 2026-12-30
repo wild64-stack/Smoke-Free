@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -12,10 +12,12 @@ import { Screen } from '@/components/Screen';
 import { StatCard } from '@/components/StatCard';
 import { WeeklyBarChart } from '@/components/WeeklyBarChart';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { getCheckinForDate } from '@/db/checkinsRepository';
 import { awardRewardIfNew } from '@/db/rewardsRepository';
 import { computeChallengeProgress } from '@/domain/challenges';
+import type { DailyCheckin } from '@/domain/checkins';
 import { formatMoney } from '@/domain/locale';
-import { formatDisplayDate } from '@/domain/profile';
+import { formatDateYMD, formatDisplayDate } from '@/domain/profile';
 import { computeReductionPlan } from '@/domain/reductionPlan';
 import { pointsForSmokeFreeChallenge } from '@/domain/rewards';
 import {
@@ -52,6 +54,21 @@ export default function HomeScreen() {
     streakHistory,
     completeActiveChallenge,
   } = useTimers();
+  const [todayCheckin, setTodayCheckin] = useState<DailyCheckin | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getCheckinForDate(db, formatDateYMD(new Date()))
+        .then((row) => {
+          if (active) setTodayCheckin(row);
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    }, [db])
+  );
 
   const stats = useMemo(() => {
     if (!profile) return null;
@@ -458,25 +475,27 @@ export default function HomeScreen() {
         <WeeklyBarChart data={stats.weeklySeries} mode={stats.mode} />
       </Card>
 
-      {/* 6. Clear Next-Step Action Card */}
+      {/* 6. Daily Check-In & Next-Step Card */}
       <Card variant="tinted">
         <View style={styles.inlineHeader}>
           <Ionicons
-            name="sparkles-outline"
+            name={todayCheckin ? 'checkmark-circle-outline' : 'sparkles-outline'}
             size={iconSize.sm}
             color={colors.onPrimarySoft}
             accessible={false}
           />
           <AppText variant="label" color="onPrimarySoft">
-            Your next step
+            {todayCheckin ? "Today's goal" : 'Daily check-in (+15 pts)'}
           </AppText>
         </View>
-        <AppText color="onPrimarySoft">{stats.dailyMotivation}</AppText>
+        <AppText color="onPrimarySoft">
+          {todayCheckin ? todayCheckin.todayGoal : stats.dailyMotivation}
+        </AppText>
         <Button
-          label={isMaintenance ? 'View activities & achievements' : "Open today's activities"}
+          label={todayCheckin ? "Edit today's check-in" : "Complete today's check-in"}
           variant="secondary"
-          icon="arrow-forward"
-          onPress={() => router.push('/(tabs)/rewards')}
+          icon={todayCheckin ? 'create-outline' : 'checkmark-circle-outline'}
+          onPress={() => router.push('/daily-checkin')}
         />
       </Card>
     </Screen>
