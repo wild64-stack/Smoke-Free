@@ -57,7 +57,8 @@ export function buildMonthlyTrend(
 export function buildCalendarMonth(
   smokeLogs: readonly SmokeLog[],
   dailyTarget: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  targetForDate?: (dateKey: string) => number
 ): { monthTitle: string; leadingBlanks: number; days: CalendarDayCell[] } {
   const year = now.getFullYear();
   const month = now.getMonth();
@@ -75,10 +76,11 @@ export function buildCalendarMonth(
     const cellDate = new Date(year, month, day);
     const dateKey = formatDateYMD(cellDate);
     const count = sumCigarettesForDate(smokeLogs, dateKey);
+    const dayTarget = targetForDate ? targetForDate(dateKey) : dailyTarget;
     const isFuture = dateKey > todayKey;
     const status: CalendarDayCell['status'] = isFuture
       ? 'future'
-      : count <= dailyTarget
+      : count <= dayTarget
         ? 'goal'
         : 'over';
 

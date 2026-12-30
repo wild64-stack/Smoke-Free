@@ -153,7 +153,8 @@ export function computeMilestoneState(totalMinutes: number): {
 export function buildWeeklySeries(
   smokeLogs: readonly SmokeLog[],
   dailyTarget: number,
-  now: Date
+  now: Date,
+  targetForDate?: (dateKey: string) => number
 ): DailyActivityPoint[] {
   const points: DailyActivityPoint[] = [];
   for (let offset = -6; offset <= 0; offset += 1) {
@@ -161,13 +162,14 @@ export function buildWeeklySeries(
     const [y, m, d] = dateKey.split('-').map(Number);
     const dayDate = new Date(y, m - 1, d);
     const count = sumCigarettesForDate(smokeLogs, dateKey);
+    const dayTarget = targetForDate ? targetForDate(dateKey) : dailyTarget;
     points.push({
       dateKey,
       weekdayLabel: WEEKDAY_SHORT[dayDate.getDay()],
       count,
-      target: dailyTarget,
+      target: dayTarget,
       isToday: offset === 0,
-      metGoal: count <= dailyTarget,
+      metGoal: count <= dayTarget,
     });
   }
   return points;

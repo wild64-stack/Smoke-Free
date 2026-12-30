@@ -142,6 +142,20 @@ export const MIGRATIONS: readonly Migration[] = [
       );`,
     ],
   },
+  {
+    version: 8,
+    description: 'Create reduction_target_history table for accurate historical allowances',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS reduction_target_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        effective_date_key TEXT NOT NULL,
+        daily_target_cigs INTEGER NOT NULL CHECK (daily_target_cigs >= 0 AND daily_target_cigs <= 100),
+        created_at TEXT NOT NULL
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_reduction_target_date
+        ON reduction_target_history (effective_date_key DESC, id DESC);`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

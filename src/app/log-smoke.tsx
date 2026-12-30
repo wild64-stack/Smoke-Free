@@ -18,6 +18,7 @@ import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { LogValidationError } from '@/db/logsRepository';
 import { COMMON_TRIGGERS, type LogValidationErrors, validateSmokeLogInput } from '@/domain/logs';
+import { buildSmokeLogFeedback } from '@/domain/reductionPlan';
 import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
@@ -30,7 +31,7 @@ export default function LogSmokeScreen() {
   const { colors } = useTheme();
   const { profile } = useProfile();
   const { showFeedback } = useFeedback();
-  const { smokeLogs, addSmokeLog, editSmokeLog, removeSmokeLog } = useLogs();
+  const { smokeLogs, todayCigarettes, addSmokeLog, editSmokeLog, removeSmokeLog } = useLogs();
 
   const editId = id ? Number.parseInt(id, 10) : null;
   const existing = useMemo(
@@ -69,17 +70,12 @@ export default function LogSmokeScreen() {
       } else {
         await addSmokeLog(input);
         showFeedback(
-          isSmokeFreePlan
-            ? {
-                title: 'Slip recorded honestly',
-                message: 'Your lifetime achievements and savings remain intact.',
-                tone: 'gentle',
-              }
-            : {
-                title: `Logged ${count} cigarette${count === 1 ? '' : 's'}`,
-                message: 'Your daily progress has been updated.',
-                tone: 'info',
-              }
+          buildSmokeLogFeedback(
+            count,
+            todayCigarettes + count,
+            profile?.dailyTargetCigs ?? 0,
+            !isSmokeFreePlan
+          )
         );
       }
       router.back();

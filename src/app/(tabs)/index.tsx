@@ -14,6 +14,7 @@ import { WeeklyBarChart } from '@/components/WeeklyBarChart';
 import { computeChallengeProgress } from '@/domain/challenges';
 import { formatMoney } from '@/domain/locale';
 import { formatDisplayDate } from '@/domain/profile';
+import { computeReductionPlan } from '@/domain/reductionPlan';
 import {
   computeDashboardStats,
   formatMilestoneCountdown,
@@ -56,6 +57,11 @@ export default function HomeScreen() {
   const challengeProgress = useMemo(
     () => (activeChallenge ? computeChallengeProgress(activeChallenge, now) : null),
     [activeChallenge, now]
+  );
+
+  const reductionPlan = useMemo(
+    () => (profile && profile.quitMode === 'reduce' ? computeReductionPlan(profile, now) : null),
+    [profile, now]
   );
 
   if (!profile || !stats) {
@@ -156,6 +162,20 @@ export default function HomeScreen() {
               </AppText>
             </View>
           </View>
+          {reductionPlan && reductionPlan.nextStepTarget !== null && reductionPlan.nextStepDateKey ? (
+            <View style={styles.milestoneStrip}>
+              <View style={styles.flex}>
+                <AppText variant="caption" color="heroTextMuted">
+                  Upcoming reduction milestone
+                </AppText>
+                <AppText variant="label" color="heroAccent">
+                  {reductionPlan.nextStepTarget === 0
+                    ? `Target quit date · ${formatDisplayDate(`${reductionPlan.nextStepDateKey}T00:00:00`)}`
+                    : `Step down to ${reductionPlan.nextStepTarget}/day · ${formatDisplayDate(`${reductionPlan.nextStepDateKey}T00:00:00`)}`}
+                </AppText>
+              </View>
+            </View>
+          ) : null}
         </HeroCard>
       ) : (
         <HeroCard>

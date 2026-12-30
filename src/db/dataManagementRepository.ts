@@ -3,6 +3,7 @@ import { listCravingLogs, listSmokeLogs } from './logsRepository';
 import { getSchemaVersion } from './migrations';
 import { loadProfile } from './profileRepository';
 import { listQuitReasons } from './reasonsRepository';
+import { listReductionTargetHistory } from './reductionRepository';
 import { listSavingsGoals } from './savingsRepository';
 import { loadSettings } from './settingsRepository';
 import {
@@ -28,6 +29,7 @@ export interface SmokeFreeExportPayload {
   completedChallenges: Awaited<ReturnType<typeof listCompletedChallenges>>;
   streakHistory: Awaited<ReturnType<typeof listStreakHistory>>;
   milestoneRecords: Awaited<ReturnType<typeof listMilestoneRecords>>;
+  reductionTargetHistory: Awaited<ReturnType<typeof listReductionTargetHistory>>;
 }
 
 export async function exportAllUserData(
@@ -47,6 +49,7 @@ export async function exportAllUserData(
     completedChallenges,
     streakHistory,
     milestoneRecords,
+    reductionTargetHistory,
   ] = await Promise.all([
     getSchemaVersion(db),
     loadSettings(db),
@@ -60,6 +63,7 @@ export async function exportAllUserData(
     listCompletedChallenges(db),
     listStreakHistory(db),
     listMilestoneRecords(db),
+    listReductionTargetHistory(db),
   ]);
 
   return {
@@ -77,6 +81,7 @@ export async function exportAllUserData(
     completedChallenges,
     streakHistory,
     milestoneRecords,
+    reductionTargetHistory,
   };
 }
 
@@ -90,6 +95,7 @@ export async function resetAllUserData(db: Database): Promise<void> {
     await db.execAsync('DELETE FROM craving_logs;');
     await db.execAsync('DELETE FROM savings_goals;');
     await db.execAsync('DELETE FROM quit_reasons;');
+    await db.execAsync('DELETE FROM reduction_target_history;');
     await db.execAsync('DELETE FROM smoke_free_challenges;');
     await db.execAsync('DELETE FROM streak_history;');
     await db.execAsync('DELETE FROM milestone_records;');

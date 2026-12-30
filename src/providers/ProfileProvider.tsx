@@ -11,7 +11,8 @@ import {
 import { FullScreenMessage } from '@/components/FullScreenMessage';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { loadProfile, saveProfile } from '@/db/profileRepository';
-import type { ProfileInput, UserProfile } from '@/domain/profile';
+import { recordReductionTarget } from '@/db/reductionRepository';
+import { type ProfileInput, type UserProfile, formatDateYMD } from '@/domain/profile';
 
 interface ProfileContextValue {
   profile: UserProfile | null;
@@ -49,7 +50,13 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
 
   const saveUserProfile = useCallback(
     async (input: ProfileInput) => {
-      const saved = await saveProfile(db, input);
+      const now = new Date();
+      const saved = await saveProfile(db, input, now);
+      if (saved.quitMode === 'reduce') {
+        await recordReductionTarget(db, formatDateYMD(now), saved.dailyTargetCigs, now).catch(
+          (error) => console.error('[SmokeFree] Failed to record reduction target history', error)
+        );
+      }
       setProfile(saved);
       return saved;
     },

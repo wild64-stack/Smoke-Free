@@ -14,6 +14,7 @@ import { type SegmentOption, SegmentedControl } from '@/components/SegmentedCont
 import { StatCard } from '@/components/StatCard';
 import { WeeklyBarChart } from '@/components/WeeklyBarChart';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { listReductionTargetHistory } from '@/db/reductionRepository';
 import { deleteSavingsGoal, listSavingsGoals } from '@/db/savingsRepository';
 import {
   buildCalendarMonth,
@@ -22,13 +23,18 @@ import {
 } from '@/domain/analytics';
 import { formatMoney } from '@/domain/locale';
 import { formatLogTimestamp } from '@/domain/logs';
-import { computeReductionPlan } from '@/domain/reductionPlan';
+import {
+  type ReductionTargetRecord,
+  computeReductionPlan,
+  resolveTargetForDate,
+} from '@/domain/reductionPlan';
 import {
   type SavingsGoal,
   computeGoalProgress,
   computeSavingsBreakdown,
 } from '@/domain/savings';
 import { computeDashboardStats } from '@/domain/stats';
+import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
 import { useSettings } from '@/providers/SettingsProvider';
@@ -50,20 +56,26 @@ export default function ProgressScreen() {
   const { colors } = useTheme();
   const { db } = useDatabase();
   const { settings } = useSettings();
-  const { profile } = useProfile();
+  const { profile, saveUserProfile } = useProfile();
   const { smokeLogs, cravingLogs } = useLogs();
+  const { showFeedback } = useFeedback();
 
   const [activeTab, setActiveTab] = useState<ProgressTab>('trends');
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
+  const [targetHistory, setTargetHistory] = useState<ReductionTargetRecord[]>([]);
+  const [updatingPlan, setUpdatingPlan] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      listSavingsGoals(db)
-        .then((rows) => {
-          if (active) setGoals(rows);
+      Promise.all([listSavingsGoals(db), listReductionTargetHistory(db)])
+        .then(([goalRows, historyRows]) => {
+          if (active) {
+            setGoals(goalRows);
+            setTargetHistory(historyRows);
+          }
         })
-        .catch((error) => console.error('[SmokeFree] Failed to load savings goals', error));
+        .catch((error) => console.error('[SmokeFree] Failed to load progress records', error));
       return () => {
         active = false;
       };
@@ -77,10 +89,14 @@ export default function ProgressScreen() {
   );
 
   const monthlyTrend = useMemo(() => buildMonthlyTrend(smokeLogs, now), [smokeLogs, now]);
-  const calendar = useMemo(
-    () => buildCalendarMonth(smokeLogs, stats?.dailyAllowance ?? 0, now),
-    [smokeLogs, stats?.dailyAllowance, now]
-  );
+  const calendar = useMemo(() => {
+    const fallback = stats?.dailyAllowance ?? 0;
+    const lookup =
+      profile?.quitMode === 'reduce' && targetHistory.length > 0
+        ? (dateKey: string) => resolveTargetForDate(dateKey, targetHistory, fallback)
+        : undefined;
+    return buildCalendarMonth(smokeLogs, fallback, now, lookup);
+  }, [smokeLogs, stats?.dailyAllowance, now, profile?.quitMode, targetHistory]);
   const reductionPlan = useMemo(
     () => (profile && profile.quitMode === 'reduce' ? computeReductionPlan(profile, now) : null),
     [profile, now]
@@ -98,6 +114,72 @@ export default function ProgressScreen() {
 
   const isReduce = stats.mode === 'reduce';
   const maxWeeklyTotal = Math.max(1, ...monthlyTrend.map((b) => b.totalCigarettes));
+
+  async function handleStepDown(nextTarget: number) {
+    if (!profile || nextTarget < 1) return;
+    setUpdatingPlan(true);
+    try {
+      await saveUserProfile({
+        displayName: profile.displayName,
+        quitMode: 'reduce',
+        baselineCigsPerDay: profile.baselineCigsPerDay,
+        cigsPerPack: profile.cigsPerPack,
+        packPriceNaira: profile.packPriceKobo / 100,
+        quitDate: profile.quitDate,
+        dailyTargetCigs: nextTarget,
+      });
+      const refreshed = await listReductionTargetHistory(db);
+      setTargetHistory(refreshed);
+      showFeedback({
+        title: `Daily allowance updated to ${nextTarget}/day`,
+        message: 'Earlier days keep their previous allowance in your history.',
+        tone: 'success',
+      });
+    } catch (error) {
+      console.error('[SmokeFree] Failed to step down allowance', error);
+      Alert.alert('Could not update allowance', 'Please try again.');
+    } finally {
+      setUpdatingPlan(false);
+    }
+  }
+
+  function confirmSwitchToSmokeFree() {
+    if (!profile) return;
+    Alert.alert(
+      'Switch to Smoke-Free mode?',
+      'Your smoke-free clock will start right now. All your past logs, cigarettes avoided, Naira savings, and badges will be preserved.',
+      [
+        { text: 'Not yet', style: 'cancel' },
+        {
+          text: 'Start Smoke-Free now',
+          onPress: async () => {
+            setUpdatingPlan(true);
+            try {
+              await saveUserProfile({
+                displayName: profile.displayName,
+                quitMode: 'quit_now',
+                baselineCigsPerDay: profile.baselineCigsPerDay,
+                cigsPerPack: profile.cigsPerPack,
+                packPriceNaira: profile.packPriceKobo / 100,
+                quitDate: new Date().toISOString(),
+                dailyTargetCigs: 0,
+              });
+              showFeedback({
+                title: 'Welcome to Smoke-Free mode!',
+                message: 'Your smoke-free clock has started. All prior progress is preserved.',
+                tone: 'success',
+              });
+            } catch (error) {
+              console.error('[SmokeFree] Failed to switch to smoke-free', error);
+              Alert.alert('Could not switch mode', 'Please try again.');
+            } finally {
+              setUpdatingPlan(false);
+            }
+          },
+        },
+      ]
+    );
+  }
 
   function confirmDeleteGoal(goal: SavingsGoal) {
     Alert.alert('Remove savings goal?', `Remove "${goal.title}" from your goals?`, [
@@ -271,6 +353,23 @@ export default function ProgressScreen() {
                     </AppText>
                   </View>
                 ))}
+              </View>
+              <View style={styles.planActions}>
+                {reductionPlan.nextStepTarget !== null && reductionPlan.nextStepTarget >= 1 ? (
+                  <Button
+                    label={`Step down to ${reductionPlan.nextStepTarget}/day`}
+                    variant="secondary"
+                    icon="trending-down-outline"
+                    onPress={() => handleStepDown(reductionPlan.nextStepTarget!)}
+                    loading={updatingPlan}
+                  />
+                ) : null}
+                <Button
+                  label="I'm ready to quit completely"
+                  icon="sunny-outline"
+                  onPress={confirmSwitchToSmokeFree}
+                  disabled={updatingPlan}
+                />
               </View>
             </Card>
           ) : null}
@@ -597,6 +696,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   taperList: { gap: spacing.xs, paddingTop: spacing.xs },
+  planActions: { gap: spacing.sm, paddingTop: spacing.sm },
   taperRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
