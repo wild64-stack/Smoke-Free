@@ -6,6 +6,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/AppText';
 import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
+import { Chip } from '@/components/Chip';
 import { EmptyState } from '@/components/EmptyState';
 import { HeroCard } from '@/components/HeroCard';
 import { Screen } from '@/components/Screen';
@@ -14,6 +15,7 @@ import { type SegmentOption, SegmentedControl } from '@/components/SegmentedCont
 import { StatCard } from '@/components/StatCard';
 import { WeeklyBarChart } from '@/components/WeeklyBarChart';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { listDailyCheckins } from '@/db/checkinsRepository';
 import { listReductionTargetHistory } from '@/db/reductionRepository';
 import { deleteSavingsGoal, listSavingsGoals } from '@/db/savingsRepository';
 import {
@@ -21,8 +23,16 @@ import {
   buildHealthTimeline,
   buildMonthlyTrend,
 } from '@/domain/analytics';
+import type { DailyCheckin } from '@/domain/checkins';
+import { formatCountdown } from '@/domain/cravingSos';
+import {
+  type JournalFilter,
+  buildUnifiedJournal,
+  computeCravingInsights,
+} from '@/domain/insights';
 import { formatMoney } from '@/domain/locale';
-import { formatLogTimestamp } from '@/domain/logs';
+import { INTENSITY_LABELS, formatLogTimestamp } from '@/domain/logs';
+import { formatDisplayDate } from '@/domain/profile';
 import {
   type ReductionTargetRecord,
   computeReductionPlan,
@@ -33,20 +43,29 @@ import {
   computeGoalProgress,
   computeSavingsBreakdown,
 } from '@/domain/savings';
-import { computeDashboardStats } from '@/domain/stats';
+import { computeDashboardStats, splitDurationMs } from '@/domain/stats';
 import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
 import { useSettings } from '@/providers/SettingsProvider';
+import { useTimers } from '@/providers/TimersProvider';
 import { MIN_TOUCH_TARGET, iconSize, radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
-type ProgressTab = 'trends' | 'savings' | 'health';
+type ProgressTab = 'insights' | 'journal' | 'savings' | 'health';
 
 const TAB_OPTIONS: readonly SegmentOption<ProgressTab>[] = [
-  { value: 'trends', label: 'Trends' },
+  { value: 'insights', label: 'Insights' },
+  { value: 'journal', label: 'Journal' },
   { value: 'savings', label: 'Savings' },
   { value: 'health', label: 'Health' },
+];
+
+const JOURNAL_FILTERS: readonly { value: JournalFilter; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'checkins', label: 'Check-ins' },
+  { value: 'cravings', label: 'Cravings' },
+  { value: 'logs', label: 'Logs' },
 ];
 
 const WEEKDAY_HEADERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
@@ -58,21 +77,29 @@ export default function ProgressScreen() {
   const { settings } = useSettings();
   const { profile, saveUserProfile } = useProfile();
   const { smokeLogs, cravingLogs } = useLogs();
+  const { now, streakHistory, milestoneRecords } = useTimers();
   const { showFeedback } = useFeedback();
 
-  const [activeTab, setActiveTab] = useState<ProgressTab>('trends');
+  const [activeTab, setActiveTab] = useState<ProgressTab>('insights');
+  const [journalFilter, setJournalFilter] = useState<JournalFilter>('all');
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [targetHistory, setTargetHistory] = useState<ReductionTargetRecord[]>([]);
+  const [checkins, setCheckins] = useState<DailyCheckin[]>([]);
   const [updatingPlan, setUpdatingPlan] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      Promise.all([listSavingsGoals(db), listReductionTargetHistory(db)])
-        .then(([goalRows, historyRows]) => {
+      Promise.all([
+        listSavingsGoals(db),
+        listReductionTargetHistory(db),
+        listDailyCheckins(db, 60),
+      ])
+        .then(([goalRows, historyRows, checkinRows]) => {
           if (active) {
             setGoals(goalRows);
             setTargetHistory(historyRows);
+            setCheckins(checkinRows);
           }
         })
         .catch((error) => console.error('[SmokeFree] Failed to load progress records', error));
@@ -82,12 +109,19 @@ export default function ProgressScreen() {
     }, [db])
   );
 
-  const now = useMemo(() => new Date(), []);
   const stats = useMemo(
-    () => (profile ? computeDashboardStats(profile, smokeLogs, cravingLogs, now) : null),
-    [profile, smokeLogs, cravingLogs, now]
+    () =>
+      profile
+        ? computeDashboardStats(profile, smokeLogs, cravingLogs, now, streakHistory)
+        : null,
+    [profile, smokeLogs, cravingLogs, now, streakHistory]
   );
 
+  const insights = useMemo(() => computeCravingInsights(cravingLogs), [cravingLogs]);
+  const journalItems = useMemo(
+    () => buildUnifiedJournal(checkins, cravingLogs, smokeLogs, journalFilter),
+    [checkins, cravingLogs, smokeLogs, journalFilter]
+  );
   const monthlyTrend = useMemo(() => buildMonthlyTrend(smokeLogs, now), [smokeLogs, now]);
   const calendar = useMemo(() => {
     const fallback = stats?.dailyAllowance ?? 0;
@@ -105,15 +139,23 @@ export default function ProgressScreen() {
     () => (profile && stats ? computeSavingsBreakdown(profile, stats.moneySavedKobo) : null),
     [profile, stats]
   );
-  const healthTimeline = useMemo(
-    () => buildHealthTimeline(stats?.smokeFreeDuration.totalMinutes ?? 0),
-    [stats?.smokeFreeDuration.totalMinutes]
-  );
+  const healthTimeline = useMemo(() => {
+    const persistedSet = new Set(milestoneRecords.map((m) => m.milestoneId));
+    return buildHealthTimeline(stats?.smokeFreeDuration.totalMinutes ?? 0).map((item) => ({
+      ...item,
+      reached: item.reached || persistedSet.has(item.id),
+    }));
+  }, [stats?.smokeFreeDuration.totalMinutes, milestoneRecords]);
 
   if (!profile || !stats || !savings) return null;
 
   const isReduce = stats.mode === 'reduce';
   const maxWeeklyTotal = Math.max(1, ...monthlyTrend.map((b) => b.totalCigarettes));
+  const longestParts = splitDurationMs(stats.longestStreakMinutes * 60_000);
+  const baselineCaption = `Based on your ${profile.baselineCigsPerDay}/day baseline at ${formatMoney(
+    profile.packPriceKobo,
+    settings.currency
+  )} per pack of ${profile.cigsPerPack}, minus cigarettes logged.`;
 
   async function handleStepDown(nextTarget: number) {
     if (!profile || nextTarget < 1) return;
@@ -191,6 +233,7 @@ export default function ProgressScreen() {
           try {
             await deleteSavingsGoal(db, goal.id);
             setGoals((prev) => prev.filter((g) => g.id !== goal.id));
+            showFeedback({ title: 'Savings goal removed', tone: 'info' });
           } catch (error) {
             console.error('[SmokeFree] Failed to delete savings goal', error);
             Alert.alert('Could not remove goal', 'Please try again.');
@@ -209,13 +252,61 @@ export default function ProgressScreen() {
         onChange={setActiveTab}
       />
 
-      {activeTab === 'trends' ? (
+      {/* TAB 1: INSIGHTS & TRENDS */}
+      {activeTab === 'insights' ? (
         <View style={styles.section}>
-          <Button
-            label={isReduce ? 'Log cigarette' : 'Log a slip'}
-            icon="add-circle-outline"
-            onPress={() => router.push('/log-smoke')}
-          />
+          {/* Personal Records */}
+          <View style={styles.statRow}>
+            <StatCard
+              label="Longest streak"
+              value={`${longestParts.days}d ${longestParts.hours}h`}
+              icon="trophy-outline"
+              accent="gold"
+            />
+            <StatCard
+              label="Cravings resisted"
+              value={`${stats.resistedCravings}/${cravingLogs.length}`}
+              icon="shield-checkmark-outline"
+              accent="primary"
+            />
+          </View>
+
+          {/* Behavioural Insights */}
+          <Card variant="tinted">
+            <AppText variant="heading" color="onPrimarySoft">
+              Personal insights
+            </AppText>
+            {insights.length === 0 ? (
+              <AppText variant="caption" color="onPrimarySoft">
+                Record at least 3 cravings to unlock evidence-backed insights on your triggers,
+                peak times, and most effective coping strategies.
+              </AppText>
+            ) : (
+              <View style={styles.insightList}>
+                {insights.map((insight) => (
+                  <View
+                    key={insight.id}
+                    style={[styles.insightRow, { borderTopColor: colors.border }]}
+                  >
+                    <Ionicons
+                      name={insight.icon}
+                      size={iconSize.sm}
+                      color={colors.onPrimarySoft}
+                      accessible={false}
+                    />
+                    <View style={styles.flex}>
+                      <AppText variant="label" color="onPrimarySoft">
+                        {insight.title}
+                      </AppText>
+                      <AppText variant="caption" color="onPrimarySoft">
+                        {insight.body}
+                      </AppText>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
+          </Card>
 
           {/* Weekly Activity */}
           <Card>
@@ -373,75 +464,189 @@ export default function ProgressScreen() {
               </View>
             </Card>
           ) : null}
+        </View>
+      ) : null}
 
-          {/* Recent Records */}
-          {smokeLogs.length === 0 ? (
+      {/* TAB 2: EXPERIENCE JOURNAL */}
+      {activeTab === 'journal' ? (
+        <View style={styles.section}>
+          <Button
+            label="Complete today's check-in"
+            icon="checkmark-circle-outline"
+            onPress={() => router.push('/daily-checkin')}
+          />
+
+          <View style={styles.chipRow}>
+            {JOURNAL_FILTERS.map((f) => (
+              <Chip
+                key={f.value}
+                label={f.label}
+                selected={journalFilter === f.value}
+                onPress={() => setJournalFilter(f.value)}
+              />
+            ))}
+          </View>
+
+          {journalItems.length === 0 ? (
             <EmptyState
-              icon="trending-up-outline"
-              title="Your journey starts here"
-              message="Log your first update when you're ready."
+              icon="book-outline"
+              title="Your journal starts here"
+              message="Daily check-ins, craving reflections, and cigarette logs will appear together here."
               tone="mint"
             />
           ) : (
             <View style={styles.list}>
-              <SectionHeader
-                title="Recent records"
-                subtitle="Tap any entry to edit or delete it."
-              />
-              {smokeLogs.slice(0, 20).map((entry) => (
-                <Pressable
-                  key={entry.id}
-                  accessibilityRole="button"
-                  onPress={() =>
-                    router.push({ pathname: '/log-smoke', params: { id: String(entry.id) } })
-                  }
-                  style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
-                >
-                  <Card>
-                    <View style={styles.recordRow}>
-                      <View
-                        style={[
-                          styles.recordBadge,
-                          {
-                            backgroundColor: entry.isLapse
-                              ? colors.coralSoft
-                              : colors.surfaceMuted,
-                          },
-                        ]}
-                      >
-                        <AppText
-                          variant="label"
-                          tabular
-                          style={{ color: entry.isLapse ? colors.onCoralSoft : colors.text }}
-                        >
-                          {entry.count}
+              {journalItems.slice(0, 40).map((item) => {
+                if (item.kind === 'checkin') {
+                  const c = item.data;
+                  return (
+                    <Card key={`checkin-${c.id}`} variant="tinted">
+                      <View style={styles.betweenRow}>
+                        <AppText variant="label" color="onPrimarySoft">
+                          Daily Check-In · {c.feeling}
+                        </AppText>
+                        <AppText variant="caption" color="onPrimarySoft">
+                          {formatDisplayDate(`${c.dateKey}T00:00:00`)}
                         </AppText>
                       </View>
-                      <View style={styles.flex}>
-                        <AppText variant="label">
-                          {entry.count} cigarette{entry.count === 1 ? '' : 's'}
-                          {entry.isLapse ? ' · Slip' : ''}
-                        </AppText>
+                      <AppText variant="caption" color="onPrimarySoft">
+                        Goal: {c.todayGoal}
+                      </AppText>
+                      <AppText variant="caption" color="textMuted">
+                        Cravings: {c.cravingManagement}
+                      </AppText>
+                      {c.note ? (
                         <AppText variant="caption" color="textMuted">
-                          {formatLogTimestamp(entry.loggedAt)}
-                          {entry.trigger ? ` · ${entry.trigger}` : ''}
+                          {c.note}
                         </AppText>
+                      ) : null}
+                    </Card>
+                  );
+                }
+
+                if (item.kind === 'craving') {
+                  const entry = item.data;
+                  return (
+                    <Pressable
+                      key={`craving-${entry.id}`}
+                      accessibilityRole="button"
+                      onPress={() =>
+                        router.push({ pathname: '/log-craving', params: { id: String(entry.id) } })
+                      }
+                      style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                    >
+                      <Card>
+                        <View style={styles.recordRow}>
+                          <View
+                            style={[
+                              styles.recordBadge,
+                              {
+                                backgroundColor: entry.resisted
+                                  ? colors.primarySoft
+                                  : colors.coralSoft,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name={entry.resisted ? 'checkmark' : 'pulse-outline'}
+                              size={iconSize.sm}
+                              color={entry.resisted ? colors.onPrimarySoft : colors.onCoralSoft}
+                              accessible={false}
+                            />
+                          </View>
+                          <View style={styles.flex}>
+                            <AppText variant="label">
+                              {entry.resisted ? 'Craving resisted' : 'Craving · Smoked'} ·{' '}
+                              {INTENSITY_LABELS[entry.intensity] ?? `${entry.intensity}/5`}
+                            </AppText>
+                            <AppText variant="caption" color="textMuted" tabular>
+                              {formatLogTimestamp(entry.loggedAt)}
+                              {entry.trigger ? ` · ${entry.trigger}` : ''}
+                              {entry.copingStrategy ? ` · ${entry.copingStrategy}` : ''}
+                              {entry.durationSeconds > 0
+                                ? ` · ${formatCountdown(entry.durationSeconds)}`
+                                : ''}
+                            </AppText>
+                            {entry.note ? (
+                              <AppText variant="caption" color="textMuted" numberOfLines={2}>
+                                {entry.note}
+                              </AppText>
+                            ) : null}
+                          </View>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={iconSize.sm}
+                            color={colors.textSubtle}
+                            accessible={false}
+                          />
+                        </View>
+                      </Card>
+                    </Pressable>
+                  );
+                }
+
+                const entry = item.data;
+                return (
+                  <Pressable
+                    key={`smoke-${entry.id}`}
+                    accessibilityRole="button"
+                    onPress={() =>
+                      router.push({ pathname: '/log-smoke', params: { id: String(entry.id) } })
+                    }
+                    style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                  >
+                    <Card>
+                      <View style={styles.recordRow}>
+                        <View
+                          style={[
+                            styles.recordBadge,
+                            {
+                              backgroundColor: entry.isLapse
+                                ? colors.coralSoft
+                                : colors.surfaceMuted,
+                            },
+                          ]}
+                        >
+                          <AppText
+                            variant="label"
+                            tabular
+                            style={{ color: entry.isLapse ? colors.onCoralSoft : colors.text }}
+                          >
+                            {entry.count}
+                          </AppText>
+                        </View>
+                        <View style={styles.flex}>
+                          <AppText variant="label">
+                            {entry.count} cigarette{entry.count === 1 ? '' : 's'}
+                            {entry.isLapse ? ' · Slip' : ''}
+                          </AppText>
+                          <AppText variant="caption" color="textMuted">
+                            {formatLogTimestamp(entry.loggedAt)}
+                            {entry.trigger ? ` · ${entry.trigger}` : ''}
+                          </AppText>
+                          {entry.note ? (
+                            <AppText variant="caption" color="textMuted" numberOfLines={2}>
+                              {entry.note}
+                            </AppText>
+                          ) : null}
+                        </View>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={iconSize.sm}
+                          color={colors.textSubtle}
+                          accessible={false}
+                        />
                       </View>
-                      <Ionicons
-                        name="chevron-forward"
-                        size={iconSize.sm}
-                        color={colors.textSubtle}
-                        accessible={false}
-                      />
-                    </View>
-                  </Card>
-                </Pressable>
-              ))}
+                    </Card>
+                  </Pressable>
+                );
+              })}
             </View>
           )}
         </View>
       ) : null}
 
+      {/* TAB 3: SAVINGS (₦) */}
       {activeTab === 'savings' ? (
         <View style={styles.section}>
           <HeroCard>
@@ -452,8 +657,8 @@ export default function ProgressScreen() {
               {formatMoney(savings.totalSavedKobo, settings.currency)}
             </AppText>
             <AppText variant="caption" color="heroTextMuted">
-              From {stats.cigarettesAvoided.toLocaleString('en-NG')} cigarettes avoided at{' '}
-              {formatMoney(profile.packPriceKobo, settings.currency)} per pack.
+              {stats.cigarettesAvoided.toLocaleString('en-NG')} cigarettes avoided.{' '}
+              {baselineCaption}
             </AppText>
           </HeroCard>
 
@@ -557,23 +762,24 @@ export default function ProgressScreen() {
         </View>
       ) : null}
 
+      {/* TAB 4: MILESTONES & HEALTH TIMELINE */}
       {activeTab === 'health' ? (
         <View style={styles.section}>
           <Card variant="tinted">
             <AppText variant="label" color="onPrimarySoft">
-              General health recovery timeline
+              Milestones &amp; general health timeline
             </AppText>
             <AppText variant="caption" color="onPrimarySoft">
-              These milestones summarise general population findings from smoking cessation
-              research. They are educational and not personalised medical predictions.
+              Reached milestones are saved permanently. Health notes summarise general population
+              cessation research and are not personalised medical predictions.
             </AppText>
           </Card>
 
           {isReduce ? (
             <Card variant="outlined">
               <AppText variant="caption" color="textMuted">
-                You are currently in gradual reduction mode. Timeline progress begins tracking once
-                you switch to a smoke-free quit date.
+                You are currently in gradual reduction mode. Smoke-free milestone progression begins
+                once you switch to a smoke-free quit date.
               </AppText>
             </Card>
           ) : null}
@@ -662,6 +868,22 @@ const styles = StyleSheet.create({
   },
   eyebrow: { letterSpacing: 1.1 },
   statRow: { flexDirection: 'row', gap: spacing.sm },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  insightList: {
+    paddingTop: spacing.xs,
+  },
+  insightRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    marginTop: spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   trendList: { gap: spacing.sm, paddingTop: spacing.xs },
   trendRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   trendLabel: { width: 56 },
