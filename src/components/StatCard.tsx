@@ -28,10 +28,16 @@ export function StatCard({ label, value, icon, accent = 'primary' }: StatCardPro
       <View style={[styles.iconBadge, { backgroundColor: badge.bg }]}>
         <Ionicons name={icon} size={iconSize.sm} color={badge.fg} accessible={false} />
       </View>
-      <AppText variant="metric" tabular>
+      <AppText
+        variant="metric"
+        tabular
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.78}
+      >
         {value}
       </AppText>
-      <AppText variant="caption" color="textMuted">
+      <AppText variant="caption" color="textMuted" numberOfLines={1}>
         {label}
       </AppText>
     </Card>

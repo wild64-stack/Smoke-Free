@@ -12,6 +12,8 @@ export function Screen({ children }: { children: ReactNode }) {
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
       {children}
     </ScrollView>

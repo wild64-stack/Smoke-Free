@@ -134,7 +134,14 @@ export default function HomeScreen() {
 
               <View style={styles.counterRow}>
                 <View style={styles.counterUnit}>
-                  <AppText variant="display" color="heroText" tabular>
+                  <AppText
+                    variant="display"
+                    color="heroText"
+                    tabular
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
                     {stats.smokeFreeDuration.days}
                   </AppText>
                   <AppText variant="caption" color="heroTextMuted">
@@ -142,7 +149,14 @@ export default function HomeScreen() {
                   </AppText>
                 </View>
                 <View style={styles.counterUnit}>
-                  <AppText variant="display" color="heroText" tabular>
+                  <AppText
+                    variant="display"
+                    color="heroText"
+                    tabular
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
                     {String(stats.smokeFreeDuration.hours).padStart(2, '0')}
                   </AppText>
                   <AppText variant="caption" color="heroTextMuted">
@@ -150,7 +164,14 @@ export default function HomeScreen() {
                   </AppText>
                 </View>
                 <View style={styles.counterUnit}>
-                  <AppText variant="display" color="heroText" tabular>
+                  <AppText
+                    variant="display"
+                    color="heroText"
+                    tabular
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
                     {String(stats.smokeFreeDuration.minutes).padStart(2, '0')}
                   </AppText>
                   <AppText variant="caption" color="heroTextMuted">

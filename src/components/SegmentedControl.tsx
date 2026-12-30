@@ -30,7 +30,10 @@ export function SegmentedControl<T extends string>({
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
-      style={[styles.container, { backgroundColor: colors.surfaceMuted }]}
+      style={[
+        styles.container,
+        { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+      ]}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -50,7 +53,11 @@ export function SegmentedControl<T extends string>({
               disabled && { opacity: 0.6 },
             ]}
           >
-            <AppText variant="label" style={{ color: selected ? colors.onPrimary : colors.text }}>
+            <AppText
+              variant="label"
+              numberOfLines={1}
+              style={{ color: selected ? colors.onPrimary : colors.text }}
+            >
               {option.label}
             </AppText>
           </Pressable>
@@ -64,6 +71,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: spacing.xs,
     gap: spacing.xs,
   },
