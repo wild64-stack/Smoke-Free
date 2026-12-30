@@ -13,7 +13,7 @@ import { StatCard } from '@/components/StatCard';
 import { WeeklyBarChart } from '@/components/WeeklyBarChart';
 import { useDatabase } from '@/db/DatabaseProvider';
 import { getCheckinForDate } from '@/db/checkinsRepository';
-import { awardRewardIfNew } from '@/db/rewardsRepository';
+import { awardRewardIfNew, getTotalLedgerPoints } from '@/db/rewardsRepository';
 import { computeChallengeProgress } from '@/domain/challenges';
 import type { DailyCheckin } from '@/domain/checkins';
 import { formatMoney } from '@/domain/locale';
@@ -55,13 +55,17 @@ export default function HomeScreen() {
     completeActiveChallenge,
   } = useTimers();
   const [todayCheckin, setTodayCheckin] = useState<DailyCheckin | null>(null);
+  const [ledgerPoints, setLedgerPoints] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      getCheckinForDate(db, formatDateYMD(new Date()))
-        .then((row) => {
-          if (active) setTodayCheckin(row);
+      Promise.all([getCheckinForDate(db, formatDateYMD(new Date())), getTotalLedgerPoints(db)])
+        .then(([checkinRow, pts]) => {
+          if (active) {
+            setTodayCheckin(checkinRow);
+            setLedgerPoints(pts);
+          }
         })
         .catch(() => {});
       return () => {
@@ -72,8 +76,8 @@ export default function HomeScreen() {
 
   const stats = useMemo(() => {
     if (!profile) return null;
-    return computeDashboardStats(profile, smokeLogs, cravingLogs, now, streakHistory);
-  }, [profile, smokeLogs, cravingLogs, now, streakHistory]);
+    return computeDashboardStats(profile, smokeLogs, cravingLogs, now, streakHistory, ledgerPoints);
+  }, [profile, smokeLogs, cravingLogs, now, streakHistory, ledgerPoints]);
 
   const challengeProgress = useMemo(
     () => (activeChallenge ? computeChallengeProgress(activeChallenge, now) : null),
