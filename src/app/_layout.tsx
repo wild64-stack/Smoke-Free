@@ -13,6 +13,7 @@ import { FeedbackProvider } from '@/providers/FeedbackProvider';
 import { LogsProvider } from '@/providers/LogsProvider';
 import { ProfileProvider, useProfile } from '@/providers/ProfileProvider';
 import { SettingsProvider } from '@/providers/SettingsProvider';
+import { TimersProvider } from '@/providers/TimersProvider';
 import { fontFamily } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -67,6 +68,14 @@ function ThemedStack() {
             name="cessation-support"
             options={{ ...modalHeaderOptions, title: 'Professional Support & NRT' }}
           />
+          <Stack.Screen
+            name="challenge-setup"
+            options={{
+              ...modalHeaderOptions,
+              title: 'Smoke-Free Challenge',
+              presentation: 'modal',
+            }}
+          />
         </Stack.Protected>
 
         <Stack.Protected guard={!hasCompletedOnboarding}>
@@ -99,9 +108,11 @@ export default function RootLayout() {
         <SettingsProvider>
           <ProfileProvider>
             <LogsProvider>
-              <FeedbackProvider>
-                <ThemedStack />
-              </FeedbackProvider>
+              <TimersProvider>
+                <FeedbackProvider>
+                  <ThemedStack />
+                </FeedbackProvider>
+              </TimersProvider>
             </LogsProvider>
           </ProfileProvider>
         </SettingsProvider>

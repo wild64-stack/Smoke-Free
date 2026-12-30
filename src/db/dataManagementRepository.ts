@@ -5,6 +5,12 @@ import { loadProfile } from './profileRepository';
 import { listQuitReasons } from './reasonsRepository';
 import { listSavingsGoals } from './savingsRepository';
 import { loadSettings } from './settingsRepository';
+import {
+  getActiveChallenge,
+  listCompletedChallenges,
+  listMilestoneRecords,
+  listStreakHistory,
+} from './timersRepository';
 import type { Database } from './types';
 
 export interface SmokeFreeExportPayload {
@@ -18,6 +24,10 @@ export interface SmokeFreeExportPayload {
   savingsGoals: Awaited<ReturnType<typeof listSavingsGoals>>;
   quitReasons: Awaited<ReturnType<typeof listQuitReasons>>;
   unlockedAchievements: Awaited<ReturnType<typeof listUnlockedAchievements>>;
+  activeChallenge: Awaited<ReturnType<typeof getActiveChallenge>>;
+  completedChallenges: Awaited<ReturnType<typeof listCompletedChallenges>>;
+  streakHistory: Awaited<ReturnType<typeof listStreakHistory>>;
+  milestoneRecords: Awaited<ReturnType<typeof listMilestoneRecords>>;
 }
 
 export async function exportAllUserData(
@@ -33,6 +43,10 @@ export async function exportAllUserData(
     savingsGoals,
     quitReasons,
     unlockedAchievements,
+    activeChallenge,
+    completedChallenges,
+    streakHistory,
+    milestoneRecords,
   ] = await Promise.all([
     getSchemaVersion(db),
     loadSettings(db),
@@ -42,6 +56,10 @@ export async function exportAllUserData(
     listSavingsGoals(db),
     listQuitReasons(db),
     listUnlockedAchievements(db),
+    getActiveChallenge(db),
+    listCompletedChallenges(db),
+    listStreakHistory(db),
+    listMilestoneRecords(db),
   ]);
 
   return {
@@ -55,6 +73,10 @@ export async function exportAllUserData(
     savingsGoals,
     quitReasons,
     unlockedAchievements,
+    activeChallenge,
+    completedChallenges,
+    streakHistory,
+    milestoneRecords,
   };
 }
 
@@ -68,6 +90,9 @@ export async function resetAllUserData(db: Database): Promise<void> {
     await db.execAsync('DELETE FROM craving_logs;');
     await db.execAsync('DELETE FROM savings_goals;');
     await db.execAsync('DELETE FROM quit_reasons;');
+    await db.execAsync('DELETE FROM smoke_free_challenges;');
+    await db.execAsync('DELETE FROM streak_history;');
+    await db.execAsync('DELETE FROM milestone_records;');
     await db.execAsync('DELETE FROM unlocked_achievements;');
     await db.execAsync('DELETE FROM user_profile;');
     await db.execAsync('DELETE FROM settings;');

@@ -120,8 +120,8 @@ describe('analytics', () => {
 
   it('builds the health recovery timeline with reached & partial progress', () => {
     const timeline = buildHealthTimeline(24 * 60); // 24 hours
-    expect(timeline.find((t) => t.id === '20m')?.reached).toBe(true);
+    expect(timeline.find((t) => t.id === '30m')?.reached).toBe(true);
     expect(timeline.find((t) => t.id === '24h')?.reached).toBe(true);
-    expect(timeline.find((t) => t.id === '48h')?.reached).toBe(false);
+    expect(timeline.find((t) => t.id === '3d')?.reached).toBe(false);
   });
 });

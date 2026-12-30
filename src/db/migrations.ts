@@ -112,6 +112,36 @@ export const MIGRATIONS: readonly Migration[] = [
       );`,
     ],
   },
+  {
+    version: 7,
+    description: 'Create smoke_free_challenges, streak_history, and milestone_records tables',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS smoke_free_challenges (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL CHECK (duration_minutes >= 5),
+        started_at TEXT NOT NULL,
+        target_end_at TEXT NOT NULL,
+        completed_at TEXT,
+        status TEXT NOT NULL CHECK (status IN ('active', 'completed', 'cancelled')),
+        created_at TEXT NOT NULL
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_challenges_status
+        ON smoke_free_challenges (status, created_at DESC);`,
+      `CREATE TABLE IF NOT EXISTS streak_history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at TEXT NOT NULL,
+        ended_at TEXT NOT NULL,
+        duration_minutes INTEGER NOT NULL CHECK (duration_minutes >= 0),
+        end_reason TEXT NOT NULL CHECK (end_reason IN ('lapse', 'plan_change')),
+        created_at TEXT NOT NULL
+      );`,
+      `CREATE TABLE IF NOT EXISTS milestone_records (
+        milestone_id TEXT PRIMARY KEY NOT NULL,
+        reached_at TEXT NOT NULL
+      );`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

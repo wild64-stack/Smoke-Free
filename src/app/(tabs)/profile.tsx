@@ -18,6 +18,7 @@ import { REMINDER_TIME_PRESETS, type ThemePreference } from '@/domain/settings';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
 import { useSettings } from '@/providers/SettingsProvider';
+import { useTimers } from '@/providers/TimersProvider';
 import { cancelAllReminders, syncDailyReminder } from '@/services/notifications';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -51,6 +52,7 @@ export default function ProfileScreen() {
   const { settings, updateSetting } = useSettings();
   const { profile, clearProfileState } = useProfile();
   const { clearLogsState } = useLogs();
+  const { clearTimersState } = useTimers();
 
   const [savingTheme, setSavingTheme] = useState(false);
   const [updatingReminder, setUpdatingReminder] = useState(false);
@@ -140,6 +142,7 @@ export default function ProfileScreen() {
               await cancelAllReminders().catch(() => {});
               await resetAllUserData(db);
               clearLogsState();
+              clearTimersState();
               clearProfileState();
             } catch (error) {
               console.error('[SmokeFree] Failed to reset data', error);

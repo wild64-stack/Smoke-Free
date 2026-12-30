@@ -68,10 +68,10 @@ describe('computeMilestoneState', () => {
   it('selects current and next milestone with bounded progress', () => {
     const atOneDay = computeMilestoneState(24 * 60);
     expect(atOneDay.currentMilestone?.id).toBe('24h');
-    expect(atOneDay.nextMilestone?.id).toBe('48h');
+    expect(atOneDay.nextMilestone?.id).toBe('3d');
     expect(atOneDay.milestoneProgress).toBe(0);
 
-    const halfway = computeMilestoneState(36 * 60);
+    const halfway = computeMilestoneState(48 * 60);
     expect(halfway.milestoneProgress).toBeCloseTo(0.5);
   });
 });
@@ -99,8 +99,8 @@ describe('computeDashboardStats — Mode B (Smoke-Free)', () => {
     expect(stats.smokeFreeDuration.days).toBe(3);
     expect(stats.cigarettesAvoided).toBe(30); // 3 days * 10/day
     expect(stats.moneySavedKobo).toBe(300_000); // 30 * ₦100 = ₦3,000
-    expect(stats.currentMilestone?.id).toBe('72h');
-    expect(stats.nextMilestone?.id).toBe('1w');
+    expect(stats.currentMilestone?.id).toBe('3d');
+    expect(stats.nextMilestone?.id).toBe('7d');
     expect(stats.weeklySeries).toHaveLength(7);
     expect(stats.points).toBe(30 * 2 + 15 + 3 * 20); // 135 -> Challenger
     expect(stats.level.name).toBe('Challenger');

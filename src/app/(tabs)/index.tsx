@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/AppText';
@@ -11,6 +11,7 @@ import { HeroCard } from '@/components/HeroCard';
 import { Screen } from '@/components/Screen';
 import { StatCard } from '@/components/StatCard';
 import { WeeklyBarChart } from '@/components/WeeklyBarChart';
+import { computeChallengeProgress } from '@/domain/challenges';
 import { formatMoney } from '@/domain/locale';
 import { formatDisplayDate } from '@/domain/profile';
 import {
@@ -18,9 +19,11 @@ import {
   formatMilestoneCountdown,
   splitDurationMs,
 } from '@/domain/stats';
+import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
 import { useSettings } from '@/providers/SettingsProvider';
+import { useTimers } from '@/providers/TimersProvider';
 import { iconSize, radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
 
@@ -37,20 +40,37 @@ export default function HomeScreen() {
   const { settings } = useSettings();
   const { profile } = useProfile();
   const { smokeLogs, cravingLogs } = useLogs();
-  const [now, setNow] = useState(() => new Date());
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30_000);
-    return () => clearInterval(id);
-  }, []);
+  const { showFeedback } = useFeedback();
+  const {
+    now,
+    activeChallenge,
+    streakHistory,
+    completeActiveChallenge,
+  } = useTimers();
 
   const stats = useMemo(() => {
     if (!profile) return null;
-    return computeDashboardStats(profile, smokeLogs, cravingLogs, now);
-  }, [profile, smokeLogs, cravingLogs, now]);
+    return computeDashboardStats(profile, smokeLogs, cravingLogs, now, streakHistory);
+  }, [profile, smokeLogs, cravingLogs, now, streakHistory]);
+
+  const challengeProgress = useMemo(
+    () => (activeChallenge ? computeChallengeProgress(activeChallenge, now) : null),
+    [activeChallenge, now]
+  );
 
   if (!profile || !stats) {
     return null;
+  }
+
+  async function handleCompleteChallenge() {
+    const done = await completeActiveChallenge();
+    if (done) {
+      showFeedback({
+        title: 'Challenge completed!',
+        message: `${done.title} finished. Ready for your next goal?`,
+        tone: 'success',
+      });
+    }
   }
 
   const greeting = `${getTimeGreeting(now)}, ${profile.displayName}`;
@@ -298,6 +318,69 @@ export default function HomeScreen() {
         )}
       </View>
 
+      {/* 3b. Independent Smoke-Free Challenge Card */}
+      {activeChallenge && challengeProgress ? (
+        <Card variant={challengeProgress.isComplete ? 'gold' : 'default'}>
+          <View style={styles.chartHeader}>
+            <AppText
+              variant="label"
+              color={challengeProgress.isComplete ? 'onGoldSoft' : 'text'}
+            >
+              {activeChallenge.title}
+            </AppText>
+            <AppText
+              variant="caption"
+              color={challengeProgress.isComplete ? 'onGoldSoft' : 'primary'}
+              tabular
+            >
+              {challengeProgress.remainingLabel}
+            </AppText>
+          </View>
+          <View style={[styles.challengeTrack, { backgroundColor: colors.surfaceMuted }]}>
+            <View
+              style={[
+                styles.challengeFill,
+                {
+                  width: `${Math.round(challengeProgress.ratio * 100)}%`,
+                  backgroundColor: challengeProgress.isComplete ? colors.gold : colors.primary,
+                },
+              ]}
+            />
+          </View>
+          {challengeProgress.isComplete ? (
+            <Button
+              label="Complete challenge & celebrate"
+              icon="trophy-outline"
+              onPress={handleCompleteChallenge}
+            />
+          ) : (
+            <Button
+              label="Change challenge"
+              variant="ghost"
+              onPress={() => router.push('/challenge-setup')}
+            />
+          )}
+        </Card>
+      ) : (
+        <Card variant="outlined">
+          <View style={styles.chartHeader}>
+            <AppText variant="label">Personal smoke-free challenge</AppText>
+            <AppText variant="caption" color="textMuted">
+              Optional timer
+            </AppText>
+          </View>
+          <AppText variant="caption" color="textMuted">
+            Set a short-term focus goal (30m to 30 days) alongside your main smoke-free clock.
+          </AppText>
+          <Button
+            label="Start my smoke-free challenge"
+            variant="secondary"
+            icon="timer-outline"
+            onPress={() => router.push('/challenge-setup')}
+          />
+        </Card>
+      )}
+
       {/* 4. Essential Progress Metrics */}
       <View style={styles.statRow}>
         <StatCard
@@ -431,5 +514,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
+  },
+  challengeTrack: {
+    height: 8,
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+  },
+  challengeFill: {
+    height: '100%',
+    borderRadius: radius.pill,
   },
 });

@@ -2,10 +2,14 @@
  * Pure dashboard & cessation statistics engine.
  * Zero React or SQLite imports — fully deterministic and unit-testable.
  */
+import type { StreakHistoryRecord } from './challenges';
 import type { CravingLog, SmokeLog } from './logs';
 import { countResistedCravings, sumCigarettesForDate } from './logs';
+import { TIME_MILESTONES, type TimeMilestone, evaluateMilestones } from './milestones';
 import type { UserProfile } from './profile';
 import { addDaysYMD, formatDateYMD } from './profile';
+
+export { TIME_MILESTONES, type TimeMilestone };
 
 export interface DurationParts {
   days: number;
@@ -13,82 +17,6 @@ export interface DurationParts {
   minutes: number;
   totalMinutes: number;
 }
-
-export interface TimeMilestone {
-  id: string;
-  label: string;
-  minutes: number;
-  healthNote: string;
-}
-
-export const TIME_MILESTONES: readonly TimeMilestone[] = [
-  {
-    id: '20m',
-    label: '20 minutes',
-    minutes: 20,
-    healthNote: 'Within 20 minutes, heart rate and blood pressure often begin to settle toward normal.',
-  },
-  {
-    id: '8h',
-    label: '8 hours',
-    minutes: 8 * 60,
-    healthNote: 'Within 8 hours, carbon monoxide levels in the blood typically fall and oxygen levels rise.',
-  },
-  {
-    id: '24h',
-    label: '24 hours',
-    minutes: 24 * 60,
-    healthNote: 'After 24 hours without smoking, carbon monoxide is generally cleared from the body.',
-  },
-  {
-    id: '48h',
-    label: '48 hours',
-    minutes: 48 * 60,
-    healthNote: 'Around 48 hours, senses of taste and smell often begin to feel sharper.',
-  },
-  {
-    id: '72h',
-    label: '72 hours',
-    minutes: 72 * 60,
-    healthNote: 'By 72 hours, breathing can start to feel easier as airways begin to relax.',
-  },
-  {
-    id: '1w',
-    label: '1 week',
-    minutes: 7 * 24 * 60,
-    healthNote: 'A full smoke-free week is a major behavioural milestone — daily routines are rewiring.',
-  },
-  {
-    id: '2w',
-    label: '2 weeks',
-    minutes: 14 * 24 * 60,
-    healthNote: 'Over 2 to 12 weeks, circulation and lung function gradually improve for many people.',
-  },
-  {
-    id: '1m',
-    label: '1 month',
-    minutes: 30 * 24 * 60,
-    healthNote: 'One smoke-free month builds strong momentum and noticeable everyday energy gains.',
-  },
-  {
-    id: '3m',
-    label: '3 months',
-    minutes: 90 * 24 * 60,
-    healthNote: 'By 3 months, coughing and shortness of breath often continue to ease.',
-  },
-  {
-    id: '6m',
-    label: '6 months',
-    minutes: 180 * 24 * 60,
-    healthNote: 'Six months smoke-free shows lasting resilience through many everyday triggers.',
-  },
-  {
-    id: '1y',
-    label: '1 year',
-    minutes: 365 * 24 * 60,
-    healthNote: 'At 1 year smoke-free, long-term cardiovascular risk is substantially lower than for ongoing smokers.',
-  },
-];
 
 export interface AchievementLevel {
   rank: number;
@@ -142,6 +70,9 @@ export function formatMilestoneCountdown(minutesRemaining: number): string {
 export interface DashboardStats {
   mode: 'reduce' | 'smoke_free';
   dashboardMode: DashboardMode;
+  /** Overall duration since original quitDate (never wiped by challenges or lapses). */
+  overallSmokeFreeDuration: DurationParts;
+  /** Current uninterrupted smoke-free streak duration. */
   smokeFreeDuration: DurationParts;
   longestStreakMinutes: number;
   currentMilestone: TimeMilestone | null;
@@ -210,34 +141,12 @@ export function computeMilestoneState(totalMinutes: number): {
   milestoneProgress: number;
   healthHighlight: string;
 } {
-  let current: TimeMilestone | null = null;
-  let next: TimeMilestone | null = null;
-
-  for (const milestone of TIME_MILESTONES) {
-    if (totalMinutes >= milestone.minutes) {
-      current = milestone;
-    } else {
-      next = milestone;
-      break;
-    }
-  }
-
-  let progress = 1;
-  if (next) {
-    const startMin = current ? current.minutes : 0;
-    const span = Math.max(1, next.minutes - startMin);
-    progress = Math.min(1, Math.max(0, (totalMinutes - startMin) / span));
-  }
-
-  const healthHighlight = current
-    ? current.healthNote
-    : 'Your body begins responding within the first 20 minutes after your last cigarette.';
-
+  const evaluated = evaluateMilestones(totalMinutes);
   return {
-    currentMilestone: current,
-    nextMilestone: next,
-    milestoneProgress: progress,
-    healthHighlight,
+    currentMilestone: evaluated.currentMilestone,
+    nextMilestone: evaluated.nextMilestone,
+    milestoneProgress: evaluated.milestoneProgress,
+    healthHighlight: evaluated.healthHighlight,
   };
 }
 
@@ -275,7 +184,8 @@ export function computeDashboardStats(
   profile: UserProfile,
   smokeLogs: readonly SmokeLog[],
   cravingLogs: readonly CravingLog[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  streakHistory: readonly StreakHistoryRecord[] = []
 ): DashboardStats {
   const dashboardMode = resolveDashboardMode(profile.quitMode);
   const mode: 'reduce' | 'smoke_free' = dashboardMode === 'reduce' ? 'reduce' : 'smoke_free';
@@ -304,8 +214,14 @@ export function computeDashboardStats(
     }
   }
 
+  const overallSmokeFreeMs = mode === 'smoke_free' ? Math.max(0, now.getTime() - safeQuitMs) : 0;
+  const overallSmokeFreeDuration = splitDurationMs(overallSmokeFreeMs);
   const currentSmokeFreeMs = mode === 'smoke_free' ? Math.max(0, now.getTime() - latestLapseMs) : 0;
   const smokeFreeDuration = splitDurationMs(currentSmokeFreeMs);
+  const longestStreakMinutes = Math.max(
+    smokeFreeDuration.totalMinutes,
+    ...streakHistory.map((s) => s.durationMinutes)
+  );
   const milestoneState = computeMilestoneState(smokeFreeDuration.totalMinutes);
 
   // Cigarettes avoided & estimated savings (kobo)
@@ -351,8 +267,9 @@ export function computeDashboardStats(
   return {
     mode,
     dashboardMode,
+    overallSmokeFreeDuration,
     smokeFreeDuration,
-    longestStreakMinutes: smokeFreeDuration.totalMinutes,
+    longestStreakMinutes,
     countdownToNextMilestoneMinutes,
     ...milestoneState,
     dailyAllowance,
