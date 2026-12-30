@@ -1,0 +1,198 @@
+import type { Database } from './types';
+
+/**
+ * Versioned, append-only schema migrations.
+ *
+ * RULES:
+ * - Never edit or reorder a migration that has shipped. Add a new one instead.
+ * - Versions must be consecutive integers starting at 1.
+ * - Each migration runs inside its own transaction together with the
+ *   `PRAGMA user_version` bump, so a failure leaves the database unchanged.
+ */
+export interface Migration {
+  version: number;
+  description: string;
+  statements: readonly string[];
+}
+
+export const MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    description: 'Create key/value settings table',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+    ],
+  },
+  {
+    version: 2,
+    description: 'Create user_profile table for onboarding and cessation preferences',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS user_profile (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        display_name TEXT NOT NULL,
+        quit_mode TEXT NOT NULL,
+        baseline_cigs_per_day INTEGER NOT NULL,
+        cigs_per_pack INTEGER NOT NULL,
+        pack_price_kobo INTEGER NOT NULL,
+        quit_date TEXT NOT NULL,
+        daily_target_cigs INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+    ],
+  },
+  {
+    version: 3,
+    description: 'Create smoke_logs and craving_logs tables',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS smoke_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        logged_at TEXT NOT NULL,
+        date_key TEXT NOT NULL,
+        count INTEGER NOT NULL CHECK (count >= 1 AND count <= 100),
+        is_lapse INTEGER NOT NULL DEFAULT 0 CHECK (is_lapse IN (0, 1)),
+        trigger TEXT,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_smoke_logs_date_key
+        ON smoke_logs (date_key, logged_at DESC);`,
+      `CREATE TABLE IF NOT EXISTS craving_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        logged_at TEXT NOT NULL,
+        date_key TEXT NOT NULL,
+        intensity INTEGER NOT NULL CHECK (intensity >= 1 AND intensity <= 5),
+        trigger TEXT,
+        resisted INTEGER NOT NULL CHECK (resisted IN (0, 1)),
+        duration_seconds INTEGER NOT NULL DEFAULT 0 CHECK (duration_seconds >= 0),
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+      `CREATE INDEX IF NOT EXISTS idx_craving_logs_date_key
+        ON craving_logs (date_key, logged_at DESC);`,
+    ],
+  },
+  {
+    version: 4,
+    description: 'Create savings_goals table for personal financial goals',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS savings_goals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        target_kobo INTEGER NOT NULL CHECK (target_kobo > 0),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );`,
+    ],
+  },
+  {
+    version: 5,
+    description: 'Create quit_reasons table for personal motivation reminders',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS quit_reasons (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        reason TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );`,
+    ],
+  },
+  {
+    version: 6,
+    description: 'Create unlocked_achievements table to permanently preserve lifetime badges',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS unlocked_achievements (
+        badge_id TEXT PRIMARY KEY NOT NULL,
+        unlocked_at TEXT NOT NULL
+      );`,
+    ],
+  },
+];
+
+export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;
+
+export class MigrationError extends Error {
+  constructor(
+    message: string,
+    public readonly version: number,
+    public readonly cause?: unknown
+  ) {
+    super(message);
+    this.name = 'MigrationError';
+  }
+}
+
+export async function getSchemaVersion(db: Database): Promise<number> {
+  const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version', []);
+  return row?.user_version ?? 0;
+}
+
+/** Validates that migrations are consecutive starting from 1. Throws if not. */
+export function assertMigrationsAreValid(migrations: readonly Migration[]): void {
+  migrations.forEach((m, index) => {
+    if (m.version !== index + 1) {
+      throw new MigrationError(
+        `Migration at position ${index} has version ${m.version}; expected ${index + 1}`,
+        m.version
+      );
+    }
+    if (m.statements.length === 0) {
+      throw new MigrationError(`Migration ${m.version} has no statements`, m.version);
+    }
+  });
+}
+
+/**
+ * Brings the database schema up to date. Safe to call on every app start.
+ * Returns the resulting schema version.
+ */
+export async function runMigrations(
+  db: Database,
+  migrations: readonly Migration[] = MIGRATIONS
+): Promise<number> {
+  assertMigrationsAreValid(migrations);
+
+  // Connection-level settings (must run outside a transaction).
+  await db.execAsync('PRAGMA journal_mode = WAL;');
+  await db.execAsync('PRAGMA foreign_keys = ON;');
+
+  const current = await getSchemaVersion(db);
+  const latest = migrations.length;
+
+  if (current > latest) {
+    throw new MigrationError(
+      `Database schema version ${current} is newer than this app supports (${latest}). Please update the app.`,
+      current
+    );
+  }
+
+  for (const migration of migrations.slice(current)) {
+    await db.execAsync('BEGIN IMMEDIATE;');
+    try {
+      for (const statement of migration.statements) {
+        await db.execAsync(statement);
+      }
+      // Version is an integer we control, never user input.
+      await db.execAsync(`PRAGMA user_version = ${migration.version};`);
+      await db.execAsync('COMMIT;');
+    } catch (error) {
+      try {
+        await db.execAsync('ROLLBACK;');
+      } catch {
+        // Ignore rollback errors. The original error matters more.
+      }
+      throw new MigrationError(
+        `Migration ${migration.version} (${migration.description}) failed`,
+        migration.version,
+        error
+      );
+    }
+  }
+
+  return getSchemaVersion(db);
+}
