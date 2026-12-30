@@ -79,7 +79,13 @@ export function Button({
           {icon ? (
             <Ionicons name={icon} size={iconSize.sm} color={visual.fg} accessible={false} />
           ) : null}
-          <AppText variant="label" style={{ color: visual.fg }}>
+          <AppText
+            variant="label"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            style={{ color: visual.fg, flexShrink: 1 }}
+          >
             {label}
           </AppText>
         </>

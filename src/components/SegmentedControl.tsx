@@ -56,6 +56,8 @@ export function SegmentedControl<T extends string>({
             <AppText
               variant="label"
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.82}
               style={{ color: selected ? colors.onPrimary : colors.text }}
             >
               {option.label}
@@ -78,6 +80,7 @@ const styles = StyleSheet.create({
   segment: {
     flex: 1,
     minHeight: MIN_TOUCH_TARGET - spacing.sm,
+    paddingHorizontal: spacing.xs,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
