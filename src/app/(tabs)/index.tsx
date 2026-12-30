@@ -12,7 +12,12 @@ import { Screen } from '@/components/Screen';
 import { StatCard } from '@/components/StatCard';
 import { WeeklyBarChart } from '@/components/WeeklyBarChart';
 import { formatMoney } from '@/domain/locale';
-import { computeDashboardStats } from '@/domain/stats';
+import { formatDisplayDate } from '@/domain/profile';
+import {
+  computeDashboardStats,
+  formatMilestoneCountdown,
+  splitDurationMs,
+} from '@/domain/stats';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
 import { useSettings } from '@/providers/SettingsProvider';
@@ -34,7 +39,6 @@ export default function HomeScreen() {
   const { smokeLogs, cravingLogs } = useLogs();
   const [now, setNow] = useState(() => new Date());
 
-  // Refresh live smoke-free clock every 30 seconds.
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(id);
@@ -50,17 +54,26 @@ export default function HomeScreen() {
   }
 
   const greeting = `${getTimeGreeting(now)}, ${profile.displayName}`;
-  const isReduce = stats.mode === 'reduce';
+  const { dashboardMode } = stats;
+  const isReduce = dashboardMode === 'reduce';
+  const isMaintenance = dashboardMode === 'maintenance';
+  const longestParts = splitDurationMs(stats.longestStreakMinutes * 60_000);
 
   return (
     <Screen>
-      {/* A. Personalised greeting */}
+      {/* 1. Greeting & Context */}
       <View style={styles.greeting}>
         <AppText variant="title">{greeting}</AppText>
-        <AppText color="textMuted">Every healthy choice moves you forward.</AppText>
+        <AppText color="textMuted">
+          {isReduce
+            ? `Planned quit date: ${formatDisplayDate(profile.quitDate)}`
+            : isMaintenance
+              ? 'Protecting your smoke-free life, one steady day at a time.'
+              : 'Every smoke-free decision builds real momentum.'}
+        </AppText>
       </View>
 
-      {/* B. Adaptive Hero Progress Card */}
+      {/* 2. Adaptive Hero Card (Immediate / Gradual Reduction / Maintenance) */}
       {isReduce ? (
         <HeroCard>
           <View style={styles.heroHeader}>
@@ -75,14 +88,14 @@ export default function HomeScreen() {
               </AppText>
               <AppText variant="caption" color="heroTextMuted">
                 {stats.overAllowanceBy > 0
-                  ? 'Tomorrow is a fresh start. Every cigarette you delay still counts.'
-                  : 'Steady reduction is a practical bridge toward quitting completely.'}
+                  ? 'Tomorrow is a fresh start. Every delay still counts.'
+                  : 'Cutting down is a practical bridge toward quitting completely.'}
               </AppText>
             </View>
 
             <CircularProgress
               progress={stats.dailyProgressRatio}
-              size={104}
+              size={100}
               strokeWidth={9}
               trackColor="rgba(221, 235, 225, 0.2)"
               progressColor={stats.overAllowanceBy > 0 ? colors.coral : colors.heroAccent}
@@ -108,7 +121,7 @@ export default function HomeScreen() {
             </View>
             <View style={styles.heroMetricItem}>
               <AppText variant="caption" color="heroTextMuted">
-                Recorded
+                Smoked
               </AppText>
               <AppText variant="label" color="heroText" tabular>
                 {stats.smokedToday}
@@ -129,7 +142,7 @@ export default function HomeScreen() {
           <View style={styles.heroHeader}>
             <View style={styles.flex}>
               <AppText variant="caption" color="heroAccent" style={styles.eyebrow}>
-                SMOKE-FREE TIME
+                {isMaintenance ? 'MAINTENANCE · SMOKE-FREE' : 'SMOKE-FREE DURATION'}
               </AppText>
 
               <View style={styles.counterRow}>
@@ -183,7 +196,7 @@ export default function HomeScreen() {
 
             <CircularProgress
               progress={stats.milestoneProgress}
-              size={96}
+              size={94}
               strokeWidth={8}
               trackColor="rgba(221, 235, 225, 0.2)"
               progressColor={colors.gold}
@@ -201,99 +214,128 @@ export default function HomeScreen() {
           <View style={styles.milestoneStrip}>
             <View style={styles.flex}>
               <AppText variant="caption" color="heroTextMuted">
-                Current milestone
+                {isMaintenance ? 'Longest streak' : 'Next milestone'}
               </AppText>
-              <AppText variant="label" color="heroAccent">
-                {stats.currentMilestone ? stats.currentMilestone.label : 'Just started'}
+              <AppText variant="label" color="heroAccent" tabular>
+                {isMaintenance
+                  ? `${longestParts.days}d ${longestParts.hours}h`
+                  : stats.nextMilestone
+                    ? stats.nextMilestone.label
+                    : '1 year+ achieved'}
               </AppText>
             </View>
             <View style={styles.flex}>
               <AppText variant="caption" color="heroTextMuted">
-                Next achievement
+                {stats.nextMilestone ? 'Countdown' : 'Status'}
               </AppText>
-              <AppText variant="label" color="heroText">
-                {stats.nextMilestone ? stats.nextMilestone.label : '1 year+ achieved'}
+              <AppText variant="label" color="heroText" tabular>
+                {stats.nextMilestone
+                  ? formatMilestoneCountdown(stats.countdownToNextMilestoneMinutes)
+                  : 'All milestones reached'}
               </AppText>
             </View>
           </View>
         </HeroCard>
       )}
 
-      {/* C. Prominent Craving SOS & Quick Log */}
+      {/* 3. Single Prominent Primary CTA + Clear Secondary Actions */}
       <View style={styles.ctaGroup}>
-        <Button
-          label="I'm Having a Craving"
-          variant="sos"
-          icon="leaf-outline"
-          onPress={() => router.push('/craving-sos')}
-          accessibilityHint="Opens the guided Craving SOS sanctuary"
-        />
-        <Button
-          label={isReduce ? 'Log a cigarette' : 'Record a slip (no judgment)'}
-          variant="secondary"
-          icon="add-circle-outline"
-          onPress={() => router.push('/log-smoke')}
-        />
+        {isReduce ? (
+          <>
+            <Button
+              label="Log a cigarette"
+              variant="primary"
+              icon="add-circle-outline"
+              onPress={() => router.push('/log-smoke')}
+            />
+            <View style={styles.secondaryRow}>
+              <View style={styles.flex}>
+                <Button
+                  label="Craving SOS"
+                  variant="sos"
+                  icon="leaf-outline"
+                  onPress={() => router.push('/craving-sos')}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Button
+                  label="Reduction plan"
+                  variant="secondary"
+                  icon="trending-down-outline"
+                  onPress={() => router.push('/(tabs)/progress')}
+                />
+              </View>
+            </View>
+          </>
+        ) : (
+          <>
+            <Button
+              label="I'm Having a Craving"
+              variant="sos"
+              icon="leaf-outline"
+              onPress={() => router.push('/craving-sos')}
+              accessibilityHint="Opens the guided Craving SOS sanctuary"
+            />
+            <View style={styles.secondaryRow}>
+              <View style={styles.flex}>
+                <Button
+                  label={isMaintenance ? 'Review progress' : 'Next milestone'}
+                  variant="secondary"
+                  icon="stats-chart-outline"
+                  onPress={() => router.push('/(tabs)/progress')}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Button
+                  label="Record a slip"
+                  variant="secondary"
+                  icon="create-outline"
+                  onPress={() => router.push('/log-smoke')}
+                />
+              </View>
+            </View>
+          </>
+        )}
       </View>
 
-      {/* D. 2x2 Progress Statistic Cards */}
+      {/* 4. Essential Progress Metrics */}
       <View style={styles.statRow}>
-        <StatCard
-          label="Cigarettes avoided"
-          value={stats.cigarettesAvoided.toLocaleString('en-NG')}
-          icon="checkmark-done-outline"
-          accent="primary"
-        />
         <StatCard
           label="Estimated saved"
           value={formatMoney(stats.moneySavedKobo, settings.currency)}
           icon="wallet-outline"
           accent="gold"
         />
-      </View>
-
-      <View style={styles.statRow}>
         <StatCard
-          label="Points earned"
-          value={stats.points.toLocaleString('en-NG')}
-          icon="sparkles-outline"
-          accent="lavender"
-        />
-        <StatCard
-          label={`Level ${stats.level.rank} of 5`}
-          value={stats.level.name}
-          icon="ribbon-outline"
-          accent="gold"
+          label="Cigarettes avoided"
+          value={stats.cigarettesAvoided.toLocaleString('en-NG')}
+          icon="checkmark-done-outline"
+          accent="primary"
         />
       </View>
 
-      {/* E. Health Recovery Highlight (Mode B) */}
       {!isReduce ? (
-        <Card variant="tinted">
-          <View style={styles.inlineHeader}>
-            <Ionicons
-              name="heart-outline"
-              size={iconSize.sm}
-              color={colors.onPrimarySoft}
-              accessible={false}
-            />
-            <AppText variant="label" color="onPrimarySoft">
-              Health recovery highlight
-            </AppText>
-          </View>
-          <AppText color="onPrimarySoft">{stats.healthHighlight}</AppText>
-          <AppText variant="caption" color="textMuted">
-            General health information based on cessation research, not a personalised medical
-            prediction.
-          </AppText>
-        </Card>
+        <View style={styles.statRow}>
+          <StatCard
+            label="Cravings resisted"
+            value={stats.resistedCravings.toLocaleString('en-NG')}
+            icon="shield-checkmark-outline"
+            accent="lavender"
+          />
+          <StatCard
+            label={`Level ${stats.level.rank} · ${stats.points} pts`}
+            value={stats.level.name}
+            icon="ribbon-outline"
+            accent="gold"
+          />
+        </View>
       ) : null}
 
-      {/* F. Weekly Activity Chart */}
+      {/* 5. Weekly Activity */}
       <Card>
         <View style={styles.chartHeader}>
           <AppText variant="heading">
-            {isReduce ? 'Weekly reduction' : 'Weekly progress'}
+            {isReduce ? 'Weekly reduction' : 'Weekly smoke-free progress'}
           </AppText>
           <AppText variant="caption" color="textMuted">
             Last 7 days
@@ -302,21 +344,33 @@ export default function HomeScreen() {
         <WeeklyBarChart data={stats.weeklySeries} mode={stats.mode} />
       </Card>
 
-      {/* G. Daily Motivation */}
+      {/* 6. Clear Next-Step Action Card */}
       <Card variant="tinted">
-        <AppText variant="caption" color="onPrimarySoft" style={styles.eyebrow}>
-          DAILY MOTIVATION
-        </AppText>
+        <View style={styles.inlineHeader}>
+          <Ionicons
+            name="sparkles-outline"
+            size={iconSize.sm}
+            color={colors.onPrimarySoft}
+            accessible={false}
+          />
+          <AppText variant="label" color="onPrimarySoft">
+            Your next step
+          </AppText>
+        </View>
         <AppText color="onPrimarySoft">{stats.dailyMotivation}</AppText>
+        <Button
+          label={isMaintenance ? 'View activities & achievements' : "Open today's activities"}
+          variant="secondary"
+          icon="arrow-forward"
+          onPress={() => router.push('/(tabs)/rewards')}
+        />
       </Card>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
+  flex: { flex: 1 },
   greeting: {
     gap: spacing.xs,
     paddingTop: spacing.xs,
@@ -358,6 +412,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   ctaGroup: {
+    gap: spacing.sm,
+  },
+  secondaryRow: {
+    flexDirection: 'row',
     gap: spacing.sm,
   },
   statRow: {

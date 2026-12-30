@@ -16,6 +16,7 @@ import {
   formatDateYMD,
   validateProfileInput,
 } from '@/domain/profile';
+import { useFeedback } from '@/providers/FeedbackProvider';
 import { useProfile } from '@/providers/ProfileProvider';
 import { spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -23,6 +24,7 @@ import { useTheme } from '@/theme/useTheme';
 export default function EditProfileScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const { showFeedback } = useFeedback();
   const { profile, saveUserProfile } = useProfile();
 
   const [displayName, setDisplayName] = useState(profile?.displayName ?? '');
@@ -78,6 +80,11 @@ export default function EditProfileScreen() {
     setErrors({});
     try {
       await saveUserProfile(input);
+      showFeedback({
+        title: 'Profile updated',
+        message: 'Your dashboard has adjusted to your plan.',
+        tone: 'success',
+      });
       router.back();
     } catch (error) {
       if (error instanceof ProfileValidationError) {

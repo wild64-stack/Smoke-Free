@@ -114,11 +114,39 @@ export interface DailyActivityPoint {
   metGoal: boolean;
 }
 
+export type DashboardMode = 'immediate' | 'reduce' | 'maintenance';
+
+export function resolveDashboardMode(quitMode: UserProfile['quitMode']): DashboardMode {
+  if (quitMode === 'reduce') return 'reduce';
+  if (quitMode === 'already_quit') return 'maintenance';
+  return 'immediate';
+}
+
+/** Human-readable countdown to the next milestone (e.g. "3h 20m to go", "2d 4h to go"). */
+export function formatMilestoneCountdown(minutesRemaining: number): string {
+  const safe = Math.max(0, Math.ceil(Number.isFinite(minutesRemaining) ? minutesRemaining : 0));
+  if (safe === 0) return 'Milestone reached';
+  const days = Math.floor(safe / (24 * 60));
+  const hours = Math.floor((safe % (24 * 60)) / 60);
+  const mins = safe % 60;
+
+  if (days > 0) {
+    return hours > 0 ? `${days}d ${hours}h to go` : `${days}d to go`;
+  }
+  if (hours > 0) {
+    return mins > 0 ? `${hours}h ${mins}m to go` : `${hours}h to go`;
+  }
+  return `${mins}m to go`;
+}
+
 export interface DashboardStats {
   mode: 'reduce' | 'smoke_free';
+  dashboardMode: DashboardMode;
   smokeFreeDuration: DurationParts;
+  longestStreakMinutes: number;
   currentMilestone: TimeMilestone | null;
   nextMilestone: TimeMilestone | null;
+  countdownToNextMilestoneMinutes: number;
   /** 0..1 progress from previous milestone to next milestone. */
   milestoneProgress: number;
   healthHighlight: string;
@@ -249,7 +277,8 @@ export function computeDashboardStats(
   cravingLogs: readonly CravingLog[],
   now: Date = new Date()
 ): DashboardStats {
-  const mode: 'reduce' | 'smoke_free' = profile.quitMode === 'reduce' ? 'reduce' : 'smoke_free';
+  const dashboardMode = resolveDashboardMode(profile.quitMode);
+  const mode: 'reduce' | 'smoke_free' = dashboardMode === 'reduce' ? 'reduce' : 'smoke_free';
   const todayKey = formatDateYMD(now);
   const smokedToday = sumCigarettesForDate(smokeLogs, todayKey);
   const resistedCravings = countResistedCravings(cravingLogs);
@@ -315,9 +344,16 @@ export function computeDashboardStats(
   const points = cigarettesAvoided * 2 + resistedCravings * 15 + smokeFreeFullDays * 20;
   const level = resolveLevel(points);
 
+  const countdownToNextMilestoneMinutes = milestoneState.nextMilestone
+    ? Math.max(0, milestoneState.nextMilestone.minutes - smokeFreeDuration.totalMinutes)
+    : 0;
+
   return {
     mode,
+    dashboardMode,
     smokeFreeDuration,
+    longestStreakMinutes: smokeFreeDuration.totalMinutes,
+    countdownToNextMilestoneMinutes,
     ...milestoneState,
     dailyAllowance,
     smokedToday,

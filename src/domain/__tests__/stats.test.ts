@@ -3,6 +3,8 @@ import type { UserProfile } from '@/domain/profile';
 import {
   computeDashboardStats,
   computeMilestoneState,
+  formatMilestoneCountdown,
+  resolveDashboardMode,
   resolveLevel,
   splitDurationMs,
 } from '@/domain/stats';
@@ -44,6 +46,21 @@ describe('resolveLevel', () => {
     expect(resolveLevel(350).name).toBe('Determined');
     expect(resolveLevel(700).name).toBe('Champion');
     expect(resolveLevel(2000).name).toBe('Smoke-Free Hero');
+  });
+});
+
+describe('resolveDashboardMode & formatMilestoneCountdown', () => {
+  it('maps quitMode to immediate, reduce, and maintenance', () => {
+    expect(resolveDashboardMode('quit_now')).toBe('immediate');
+    expect(resolveDashboardMode('reduce')).toBe('reduce');
+    expect(resolveDashboardMode('already_quit')).toBe('maintenance');
+  });
+
+  it('formats milestone countdowns clearly', () => {
+    expect(formatMilestoneCountdown(0)).toBe('Milestone reached');
+    expect(formatMilestoneCountdown(45)).toBe('45m to go');
+    expect(formatMilestoneCountdown(200)).toBe('3h 20m to go');
+    expect(formatMilestoneCountdown(24 * 60 + 180)).toBe('1d 3h to go');
   });
 });
 

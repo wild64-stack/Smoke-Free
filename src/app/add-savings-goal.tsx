@@ -7,6 +7,7 @@ import { Button } from '@/components/Button';
 import { Card } from '@/components/Card';
 import { TextField } from '@/components/TextField';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { useFeedback } from '@/providers/FeedbackProvider';
 import { SavingsGoalValidationError, createSavingsGoal } from '@/db/savingsRepository';
 import {
   type SavingsGoalValidationErrors,
@@ -19,6 +20,7 @@ export default function AddSavingsGoalScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { db } = useDatabase();
+  const { showFeedback } = useFeedback();
 
   const [title, setTitle] = useState('');
   const [amountText, setAmountText] = useState('');
@@ -41,6 +43,11 @@ export default function AddSavingsGoalScreen() {
     setErrors({});
     try {
       await createSavingsGoal(db, input);
+      showFeedback({
+        title: 'Savings goal created',
+        message: `"${validation.data.title}" added to your goals.`,
+        tone: 'success',
+      });
       router.back();
     } catch (error) {
       if (error instanceof SavingsGoalValidationError) {

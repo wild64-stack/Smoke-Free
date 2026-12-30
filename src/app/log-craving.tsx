@@ -23,6 +23,7 @@ import {
   type LogValidationErrors,
   validateCravingLogInput,
 } from '@/domain/logs';
+import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { MIN_TOUCH_TARGET, radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -38,6 +39,7 @@ export default function LogCravingScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { colors } = useTheme();
+  const { showFeedback } = useFeedback();
   const { cravingLogs, addCravingLog, editCravingLog, removeCravingLog } = useLogs();
 
   const editId = id ? Number.parseInt(id, 10) : null;
@@ -76,8 +78,22 @@ export default function LogCravingScreen() {
     try {
       if (existing) {
         await editCravingLog(existing.id, input);
+        showFeedback({ title: 'Craving record updated', tone: 'info' });
       } else {
         await addCravingLog(input);
+        showFeedback(
+          outcome === 'resisted'
+            ? {
+                title: 'Craving resisted!',
+                message: 'Saved to your support history.',
+                tone: 'success',
+              }
+            : {
+                title: 'Craving logged',
+                message: 'Tracking triggers helps you prepare next time.',
+                tone: 'gentle',
+              }
+        );
       }
       router.back();
     } catch (error) {
@@ -103,6 +119,7 @@ export default function LogCravingScreen() {
           setSaving(true);
           try {
             await removeCravingLog(existing.id);
+            showFeedback({ title: 'Craving record removed', tone: 'info' });
             router.back();
           } catch (error) {
             console.error('[SmokeFree] Failed to delete craving log', error);

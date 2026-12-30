@@ -9,6 +9,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { FullScreenMessage } from '@/components/FullScreenMessage';
 import { DatabaseProvider } from '@/db/DatabaseProvider';
+import { FeedbackProvider } from '@/providers/FeedbackProvider';
 import { LogsProvider } from '@/providers/LogsProvider';
 import { ProfileProvider, useProfile } from '@/providers/ProfileProvider';
 import { SettingsProvider } from '@/providers/SettingsProvider';
@@ -98,7 +99,9 @@ export default function RootLayout() {
         <SettingsProvider>
           <ProfileProvider>
             <LogsProvider>
-              <ThemedStack />
+              <FeedbackProvider>
+                <ThemedStack />
+              </FeedbackProvider>
             </LogsProvider>
           </ProfileProvider>
         </SettingsProvider>

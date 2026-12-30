@@ -28,6 +28,7 @@ import {
   getBreathingPhaseAt,
 } from '@/domain/cravingSos';
 import { COMMON_TRIGGERS, INTENSITY_LABELS } from '@/domain/logs';
+import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { MIN_TOUCH_TARGET, fontFamily, iconSize, radius, spacing } from '@/theme/tokens';
 import { useTheme } from '@/theme/useTheme';
@@ -38,6 +39,7 @@ export default function CravingSosScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { db } = useDatabase();
+  const { showFeedback } = useFeedback();
   const { addCravingLog } = useLogs();
 
   const [step, setStep] = useState(1);
@@ -128,6 +130,19 @@ export default function CravingSosScreen() {
         durationSeconds: elapsedSeconds,
         note: note.trim() || null,
       });
+      showFeedback(
+        resisted
+          ? {
+              title: 'Well done riding that out',
+              message: 'Your Craving SOS session has been saved.',
+              tone: 'success',
+            }
+          : {
+              title: 'Session saved',
+              message: 'Thank you for checking in honestly. Keep moving forward.',
+              tone: 'gentle',
+            }
+      );
       router.back();
     } catch (error) {
       console.error('[SmokeFree] Failed to save Craving SOS session', error);

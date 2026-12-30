@@ -72,11 +72,11 @@ export default function TabsLayout() {
       />
       <Tabs.Screen
         name="support"
-        options={{ title: 'Support', tabBarIcon: tabIcon('leaf', 'leaf-outline') }}
+        options={{ title: 'Craving SOS', tabBarIcon: tabIcon('leaf', 'leaf-outline') }}
       />
       <Tabs.Screen
         name="rewards"
-        options={{ title: 'Rewards', tabBarIcon: tabIcon('ribbon', 'ribbon-outline') }}
+        options={{ title: 'Activities', tabBarIcon: tabIcon('sparkles', 'sparkles-outline') }}
       />
       <Tabs.Screen
         name="profile"

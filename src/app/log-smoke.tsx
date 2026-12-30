@@ -18,6 +18,7 @@ import { Chip } from '@/components/Chip';
 import { TextField } from '@/components/TextField';
 import { LogValidationError } from '@/db/logsRepository';
 import { COMMON_TRIGGERS, type LogValidationErrors, validateSmokeLogInput } from '@/domain/logs';
+import { useFeedback } from '@/providers/FeedbackProvider';
 import { useLogs } from '@/providers/LogsProvider';
 import { useProfile } from '@/providers/ProfileProvider';
 import { MIN_TOUCH_TARGET, iconSize, radius, spacing } from '@/theme/tokens';
@@ -28,6 +29,7 @@ export default function LogSmokeScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { colors } = useTheme();
   const { profile } = useProfile();
+  const { showFeedback } = useFeedback();
   const { smokeLogs, addSmokeLog, editSmokeLog, removeSmokeLog } = useLogs();
 
   const editId = id ? Number.parseInt(id, 10) : null;
@@ -63,8 +65,22 @@ export default function LogSmokeScreen() {
     try {
       if (existing) {
         await editSmokeLog(existing.id, input);
+        showFeedback({ title: 'Entry updated', tone: 'info' });
       } else {
         await addSmokeLog(input);
+        showFeedback(
+          isSmokeFreePlan
+            ? {
+                title: 'Slip recorded honestly',
+                message: 'Your lifetime achievements and savings remain intact.',
+                tone: 'gentle',
+              }
+            : {
+                title: `Logged ${count} cigarette${count === 1 ? '' : 's'}`,
+                message: 'Your daily progress has been updated.',
+                tone: 'info',
+              }
+        );
       }
       router.back();
     } catch (error) {
@@ -90,6 +106,7 @@ export default function LogSmokeScreen() {
           setSaving(true);
           try {
             await removeSmokeLog(existing.id);
+            showFeedback({ title: 'Entry removed', tone: 'info' });
             router.back();
           } catch (error) {
             console.error('[SmokeFree] Failed to delete smoke log', error);
