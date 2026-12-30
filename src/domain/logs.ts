@@ -6,12 +6,14 @@ import { formatDateYMD } from './profile';
 
 export const COMMON_TRIGGERS = [
   'Stress',
-  'After meal',
-  'Morning routine',
-  'Social',
   'Boredom',
-  'Coffee / drink',
-  'Habit',
+  'Anxiety',
+  'After meals',
+  'Alcohol',
+  'Social situations',
+  'Work pressure',
+  'Habit or routine',
+  'Seeing someone smoke',
   'Other',
 ] as const;
 
@@ -62,8 +64,10 @@ export interface CravingLog {
   dateKey: string;
   intensity: number;
   trigger: string | null;
+  copingStrategy: string | null;
   resisted: boolean;
   durationSeconds: number;
+  targetDurationSeconds: number;
   note: string | null;
   createdAt: string;
   updatedAt: string;
@@ -74,7 +78,9 @@ export interface CravingLogInput {
   resisted: boolean;
   loggedAt?: string;
   trigger?: string | null;
+  copingStrategy?: string | null;
   durationSeconds?: number;
+  targetDurationSeconds?: number;
   note?: string | null;
 }
 
@@ -83,8 +89,10 @@ export interface ValidatedCravingLog {
   dateKey: string;
   intensity: number;
   trigger: string | null;
+  copingStrategy: string | null;
   resisted: boolean;
   durationSeconds: number;
+  targetDurationSeconds: number;
   note: string | null;
 }
 
@@ -157,8 +165,17 @@ export function validateCravingLogInput(
   }
 
   const durationSeconds = input.durationSeconds ?? 0;
-  if (!Number.isInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 7200) {
-    errors.durationSeconds = 'Duration must be between 0 and 7200 seconds.';
+  if (!Number.isInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 10_800) {
+    errors.durationSeconds = 'Duration must be between 0 and 10800 seconds.';
+  }
+
+  const targetDurationSeconds = input.targetDurationSeconds ?? 0;
+  if (
+    !Number.isInteger(targetDurationSeconds) ||
+    targetDurationSeconds < 0 ||
+    targetDurationSeconds > 10_800
+  ) {
+    errors.durationSeconds = 'Target duration must be between 0 and 10800 seconds.';
   }
 
   const parsedTime = parseTimestamp(input.loggedAt, now);
@@ -170,6 +187,8 @@ export function validateCravingLogInput(
   if (trigger && trigger.length > 40) {
     errors.trigger = 'Trigger must be 40 characters or fewer.';
   }
+
+  const copingStrategy = normalizeOptionalText(input.copingStrategy);
 
   const note = normalizeOptionalText(input.note);
   if (note && note.length > 240) {
@@ -187,8 +206,10 @@ export function validateCravingLogInput(
       dateKey: parsedTime.dateKey,
       intensity: input.intensity,
       trigger,
+      copingStrategy: copingStrategy ? copingStrategy.slice(0, 60) : null,
       resisted: Boolean(input.resisted),
       durationSeconds,
+      targetDurationSeconds,
       note,
     },
   };

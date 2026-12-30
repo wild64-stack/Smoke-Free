@@ -28,8 +28,10 @@ interface CravingLogRow {
   date_key: string;
   intensity: number;
   trigger: string | null;
+  coping_strategy: string | null;
   resisted: number;
   duration_seconds: number;
+  target_duration_seconds: number;
   note: string | null;
   created_at: string;
   updated_at: string;
@@ -63,8 +65,10 @@ function mapCravingRow(row: CravingLogRow): CravingLog {
     dateKey: row.date_key,
     intensity: row.intensity,
     trigger: row.trigger,
+    copingStrategy: row.coping_strategy ?? null,
     resisted: row.resisted === 1,
     durationSeconds: row.duration_seconds,
+    targetDurationSeconds: row.target_duration_seconds ?? 0,
     note: row.note,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -175,15 +179,18 @@ export async function createCravingLog(
   const ts = now.toISOString();
   const result = await db.runAsync(
     `INSERT INTO craving_logs (
-       logged_at, date_key, intensity, trigger, resisted, duration_seconds, note, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       logged_at, date_key, intensity, trigger, coping_strategy, resisted,
+       duration_seconds, target_duration_seconds, note, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       data.loggedAt,
       data.dateKey,
       data.intensity,
       data.trigger,
+      data.copingStrategy,
       data.resisted ? 1 : 0,
       data.durationSeconds,
+      data.targetDurationSeconds,
       data.note,
       ts,
       ts,
@@ -210,16 +217,18 @@ export async function updateCravingLog(
   const { data } = validation;
   const result = await db.runAsync(
     `UPDATE craving_logs
-     SET logged_at = ?, date_key = ?, intensity = ?, trigger = ?, resisted = ?,
-         duration_seconds = ?, note = ?, updated_at = ?
+     SET logged_at = ?, date_key = ?, intensity = ?, trigger = ?, coping_strategy = ?, resisted = ?,
+         duration_seconds = ?, target_duration_seconds = ?, note = ?, updated_at = ?
      WHERE id = ?`,
     [
       data.loggedAt,
       data.dateKey,
       data.intensity,
       data.trigger,
+      data.copingStrategy,
       data.resisted ? 1 : 0,
       data.durationSeconds,
+      data.targetDurationSeconds,
       data.note,
       now.toISOString(),
       id,

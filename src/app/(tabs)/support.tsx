@@ -12,13 +12,20 @@ import { Screen } from '@/components/Screen';
 import { SectionHeader } from '@/components/SectionHeader';
 import { TextField } from '@/components/TextField';
 import { useDatabase } from '@/db/DatabaseProvider';
+import { getActiveCravingSession } from '@/db/cravingSessionRepository';
 import {
   QuitReasonValidationError,
   createQuitReason,
   deleteQuitReason,
   listQuitReasons,
 } from '@/db/reasonsRepository';
-import { type QuitReason, formatCountdown, validateQuitReason } from '@/domain/cravingSos';
+import {
+  type ActiveCravingSession,
+  type QuitReason,
+  computeSessionRemainingSeconds,
+  formatCountdown,
+  validateQuitReason,
+} from '@/domain/cravingSos';
 import { INTENSITY_LABELS, formatLogTimestamp } from '@/domain/logs';
 import { useLogs } from '@/providers/LogsProvider';
 import { MIN_TOUCH_TARGET, iconSize, radius, spacing } from '@/theme/tokens';
@@ -31,6 +38,7 @@ export default function SupportScreen() {
   const { cravingLogs } = useLogs();
 
   const [reasons, setReasons] = useState<QuitReason[]>([]);
+  const [activeSession, setActiveSession] = useState<ActiveCravingSession | null>(null);
   const [reasonText, setReasonText] = useState('');
   const [reasonError, setReasonError] = useState<string | undefined>(undefined);
   const [addingReason, setAddingReason] = useState(false);
@@ -38,11 +46,14 @@ export default function SupportScreen() {
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      listQuitReasons(db)
-        .then((rows) => {
-          if (active) setReasons(rows);
+      Promise.all([listQuitReasons(db), getActiveCravingSession(db)])
+        .then(([reasonRows, session]) => {
+          if (active) {
+            setReasons(reasonRows);
+            setActiveSession(session);
+          }
         })
-        .catch((error) => console.error('[SmokeFree] Failed to load quit reasons', error));
+        .catch((error) => console.error('[SmokeFree] Failed to load support data', error));
       return () => {
         active = false;
       };
@@ -95,17 +106,20 @@ export default function SupportScreen() {
     <Screen>
       <HeroCard>
         <AppText variant="caption" color="heroAccent" style={styles.eyebrow}>
-          CRAVING SANCTUARY
+          {activeSession ? 'ACTIVE CRAVING TIMER' : 'CRAVING SANCTUARY'}
         </AppText>
         <AppText variant="heading" color="heroText">
-          Need calm support right now?
+          {activeSession
+            ? `Timer in progress · ${formatCountdown(computeSessionRemainingSeconds(activeSession))}`
+            : 'Need calm support right now?'}
         </AppText>
         <AppText color="heroTextMuted">
-          Step into a guided breathing circle, a five-minute delay timer, and practical
-          distractions.
+          {activeSession
+            ? `Coping tool: ${activeSession.copingStrategy}. Resume to finish or confirm your outcome.`
+            : 'Choose a resistance timer (5–60 min), a coping tool, and ride out the urge at your pace.'}
         </AppText>
         <Button
-          label="Start Craving SOS"
+          label={activeSession ? 'Resume active craving timer' : "I'm Having a Craving"}
           variant="sos"
           icon="leaf-outline"
           onPress={() => router.push('/craving-sos')}
@@ -223,6 +237,7 @@ export default function SupportScreen() {
                     <AppText variant="caption" color="textMuted" tabular>
                       {formatLogTimestamp(entry.loggedAt)}
                       {entry.trigger ? ` · ${entry.trigger}` : ''}
+                      {entry.copingStrategy ? ` · ${entry.copingStrategy}` : ''}
                       {entry.durationSeconds > 0
                         ? ` · ${formatCountdown(entry.durationSeconds)}`
                         : ''}

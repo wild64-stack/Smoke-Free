@@ -17,6 +17,7 @@ import { Chip } from '@/components/Chip';
 import { type SegmentOption, SegmentedControl } from '@/components/SegmentedControl';
 import { TextField } from '@/components/TextField';
 import { LogValidationError } from '@/db/logsRepository';
+import { COPING_ACTIVITIES } from '@/domain/cravingSos';
 import {
   COMMON_TRIGGERS,
   INTENSITY_LABELS,
@@ -53,6 +54,9 @@ export default function LogCravingScreen() {
     existing ? (existing.resisted ? 'resisted' : 'smoked') : 'resisted'
   );
   const [trigger, setTrigger] = useState<string | null>(existing?.trigger ?? null);
+  const [copingStrategy, setCopingStrategy] = useState<string | null>(
+    existing?.copingStrategy ?? null
+  );
   const [note, setNote] = useState(existing?.note ?? '');
   const [errors, setErrors] = useState<LogValidationErrors>({});
   const [saving, setSaving] = useState(false);
@@ -63,7 +67,9 @@ export default function LogCravingScreen() {
       resisted: outcome === 'resisted',
       loggedAt: existing?.loggedAt,
       durationSeconds: existing?.durationSeconds ?? 0,
+      targetDurationSeconds: existing?.targetDurationSeconds ?? 0,
       trigger,
+      copingStrategy,
       note,
     };
 
@@ -197,6 +203,20 @@ export default function LogCravingScreen() {
                 label={item}
                 selected={trigger === item}
                 onPress={() => setTrigger((prev) => (prev === item ? null : item))}
+              />
+            ))}
+          </View>
+        </Card>
+
+        <Card>
+          <AppText variant="heading">Coping strategy used (optional)</AppText>
+          <View style={styles.chipRow}>
+            {COPING_ACTIVITIES.map((item) => (
+              <Chip
+                key={item.id}
+                label={item.label}
+                selected={copingStrategy === item.id}
+                onPress={() => setCopingStrategy((prev) => (prev === item.id ? null : item.id))}
               />
             ))}
           </View>

@@ -156,6 +156,24 @@ export const MIGRATIONS: readonly Migration[] = [
         ON reduction_target_history (effective_date_key DESC, id DESC);`,
     ],
   },
+  {
+    version: 9,
+    description: 'Extend craving_logs with coping_strategy/target_duration and add active_craving_session',
+    statements: [
+      `ALTER TABLE craving_logs ADD COLUMN coping_strategy TEXT;`,
+      `ALTER TABLE craving_logs ADD COLUMN target_duration_seconds INTEGER NOT NULL DEFAULT 0;`,
+      `CREATE TABLE IF NOT EXISTS active_craving_session (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        intensity INTEGER NOT NULL CHECK (intensity >= 1 AND intensity <= 5),
+        trigger TEXT,
+        coping_strategy TEXT NOT NULL,
+        target_duration_seconds INTEGER NOT NULL CHECK (target_duration_seconds >= 60),
+        started_at TEXT NOT NULL,
+        paused_at TEXT,
+        accumulated_paused_seconds INTEGER NOT NULL DEFAULT 0 CHECK (accumulated_paused_seconds >= 0)
+      );`,
+    ],
+  },
 ];
 
 export const LATEST_SCHEMA_VERSION = MIGRATIONS.length;

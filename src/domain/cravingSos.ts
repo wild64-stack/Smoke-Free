@@ -1,5 +1,6 @@
 /**
- * Pure domain helpers for the 7-step Craving SOS sanctuary and personal quit reasons.
+ * Pure domain helpers for the Craving SOS sanctuary, configurable resistance durations,
+ * 8 coping strategies, timestamp-persisted active sessions, and personal quit reasons.
  */
 
 export type BreathPhaseKey = 'inhale' | 'hold' | 'exhale';
@@ -20,59 +21,152 @@ export const BREATHING_PHASES: readonly BreathPhase[] = [
 
 export const BREATHING_CYCLE_SECONDS = BREATHING_PHASES.reduce((acc, p) => acc + p.durationSec, 0);
 
-export const DEFAULT_BREATHING_SESSION_SECONDS = 70; // 5 full 14-second cycles
-export const FIVE_MINUTE_TIMER_SECONDS = 300;
+export const RESISTANCE_DURATION_PRESETS = [
+  { label: '5 min', minutes: 5 },
+  { label: '10 min', minutes: 10 },
+  { label: '15 min', minutes: 15 },
+  { label: '30 min', minutes: 30 },
+  { label: '60 min', minutes: 60 },
+] as const;
 
-export interface DistractionActivity {
+export const MIN_RESISTANCE_MINUTES = 1;
+export const MAX_RESISTANCE_MINUTES = 180;
+
+export interface CopingActivity {
   id: string;
-  title: string;
+  label: string;
   subtitle: string;
-  icon: 'water-outline' | 'walk-outline' | 'chatbubble-ellipses-outline' | 'body-outline' | 'musical-notes-outline' | 'cafe-outline';
+  guidance: string;
+  icon:
+    | 'leaf-outline'
+    | 'water-outline'
+    | 'walk-outline'
+    | 'sparkles-outline'
+    | 'headset-outline'
+    | 'game-controller-outline'
+    | 'navigate-outline'
+    | 'body-outline';
 }
 
-export const DISTRACTION_ACTIVITIES: readonly DistractionActivity[] = [
+export const COPING_ACTIVITIES: readonly CopingActivity[] = [
   {
-    id: 'water',
-    title: 'Drink a glass of cool water',
-    subtitle: 'Sip slowly to give your hands and mouth a calm reset.',
+    id: 'Guided breathing',
+    label: 'Guided breathing',
+    subtitle: 'Follow the 4-4-6 calming breath circle.',
+    guidance: 'Let your shoulders drop and match your breath to the expanding and softening circle.',
+    icon: 'leaf-outline',
+  },
+  {
+    id: 'Drinking water',
+    label: 'Drinking water',
+    subtitle: 'Sip cool water slowly to reset your senses.',
+    guidance: 'Pour a full glass of cool water. Take slow, deliberate sips and notice the cool sensation.',
     icon: 'water-outline',
   },
   {
-    id: 'walk',
-    title: 'Change your surroundings',
-    subtitle: 'Stand up, step into another room, or take a brief walk.',
+    id: 'Taking a short walk',
+    label: 'Taking a short walk',
+    subtitle: 'Step away and move your body for a few minutes.',
+    guidance: 'Walk briskly for a few minutes, focusing on your footsteps and steady breathing.',
     icon: 'walk-outline',
   },
   {
-    id: 'stretch',
-    title: 'Drop your shoulders & stretch',
-    subtitle: 'Release tension in your jaw, neck, and hands for 60 seconds.',
+    id: 'Mindfulness',
+    label: 'Mindfulness',
+    subtitle: 'Ground yourself with 3-2-1 sensory awareness.',
+    guidance: 'Notice 3 things you can see, 2 physical sensations you feel, and 1 calm sound around you.',
+    icon: 'sparkles-outline',
+  },
+  {
+    id: 'Listening to a short audio exercise',
+    label: 'Short audio / calm script',
+    subtitle: 'Slow spoken-pace self-guided calm cues.',
+    guidance: 'Read slowly to yourself: "This urge is a temporary sensation. I can let it crest without acting on it."',
+    icon: 'headset-outline',
+  },
+  {
+    id: 'Distraction activities',
+    label: 'Distraction activities',
+    subtitle: 'Occupy your hands and mind with a quick task.',
+    guidance: 'Message someone you trust, play a quick puzzle, or tidy one small area near you.',
+    icon: 'game-controller-outline',
+  },
+  {
+    id: 'Changing environment',
+    label: 'Changing environment',
+    subtitle: 'Leave the trigger room or social setting briefly.',
+    guidance: 'Step into a different room or fresh air away from smoke cues until the urge softens.',
+    icon: 'navigate-outline',
+  },
+  {
+    id: 'Simple physical activities',
+    label: 'Simple physical activities',
+    subtitle: 'Stretch your neck, shoulders, or do light movement.',
+    guidance: 'Roll your shoulders back 5 times, unclench your jaw, and stretch your arms overhead.',
     icon: 'body-outline',
   },
-  {
-    id: 'message',
-    title: 'Message someone you trust',
-    subtitle: 'A quick two-minute chat shifts focus away from the urge.',
-    icon: 'chatbubble-ellipses-outline',
-  },
-  {
-    id: 'music',
-    title: 'Play one favourite song',
-    subtitle: 'Focus on the rhythm until the track finishes.',
-    icon: 'musical-notes-outline',
-  },
-  {
-    id: 'tea',
-    title: 'Make tea or chew a mint',
-    subtitle: 'Replace the familiar ritual with something refreshing.',
-    icon: 'cafe-outline',
-  },
 ];
+
+export const ENCOURAGING_MESSAGES = [
+  'You do not have to fight the urge — just let it sit while the clock moves forward.',
+  'Choosing to pause right now is already a real victory.',
+  'Every minute you delay weakens the automatic smoking loop.',
+  'Breathe gently. Notice where you feel the craving in your body, without judging it.',
+  'Whatever you choose next, you are showing up for yourself in this moment.',
+] as const;
+
+export interface ActiveCravingSession {
+  intensity: number;
+  trigger: string | null;
+  copingStrategy: string;
+  targetDurationSeconds: number;
+  startedAt: string;
+  pausedAt: string | null;
+  accumulatedPausedSeconds: number;
+}
 
 export interface QuitReason {
   id: number;
   reason: string;
   createdAt: string;
+}
+
+export function validateCustomDurationMinutes(
+  minutes: number
+): { valid: true; seconds: number } | { valid: false; error: string } {
+  if (!Number.isInteger(minutes) || minutes < MIN_RESISTANCE_MINUTES || minutes > MAX_RESISTANCE_MINUTES) {
+    return {
+      valid: false,
+      error: `Enter a whole number between ${MIN_RESISTANCE_MINUTES} and ${MAX_RESISTANCE_MINUTES} minutes.`,
+    };
+  }
+  return { valid: true, seconds: minutes * 60 };
+}
+
+/**
+ * Pure timestamp-based elapsed seconds for an active craving session.
+ * Survives app minimisation, closing, and Android device restarts accurately.
+ */
+export function computeSessionElapsedSeconds(
+  session: ActiveCravingSession,
+  now: Date = new Date()
+): number {
+  const startMs = Date.parse(session.startedAt);
+  if (Number.isNaN(startMs)) return 0;
+
+  const effectiveNowMs = session.pausedAt ? Date.parse(session.pausedAt) : now.getTime();
+  if (Number.isNaN(effectiveNowMs)) return 0;
+
+  const rawElapsedSec = Math.floor((effectiveNowMs - startMs) / 1000);
+  return Math.max(0, rawElapsedSec - Math.max(0, session.accumulatedPausedSeconds));
+}
+
+export function computeSessionRemainingSeconds(
+  session: ActiveCravingSession,
+  now: Date = new Date()
+): number {
+  const elapsed = computeSessionElapsedSeconds(session, now);
+  return Math.max(0, session.targetDurationSeconds - elapsed);
 }
 
 export function getBreathingPhaseAt(elapsedSeconds: number): {

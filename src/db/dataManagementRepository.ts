@@ -95,6 +95,7 @@ export async function resetAllUserData(db: Database): Promise<void> {
     await db.execAsync('DELETE FROM craving_logs;');
     await db.execAsync('DELETE FROM savings_goals;');
     await db.execAsync('DELETE FROM quit_reasons;');
+    await db.execAsync('DELETE FROM active_craving_session;');
     await db.execAsync('DELETE FROM reduction_target_history;');
     await db.execAsync('DELETE FROM smoke_free_challenges;');
     await db.execAsync('DELETE FROM streak_history;');
